@@ -1,9 +1,22 @@
 {
   "name": "180 AI — 180 Digital, Co.",
   "short_name": "180 AI",
-  "version": "8.61",
+  "version": "8.61b",
   "start_url": "index.html",
   "display": "standalone",
   "background_color": "#fafaf9",
-  "theme_color": "#2563eb"
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "favicon.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    }
+  ]
 }
