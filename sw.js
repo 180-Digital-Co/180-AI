@@ -1,5 +1,5 @@
-var CACHE_NAME = "180-ai-v861-glass";
-var ASSETS = new Array("./", "./index.html", "./style.css", "./script.js", "./manifest.json", "./icon.png");
+var CACHE_NAME = "180-ai-v861b-firefox-icon";
+var ASSETS = new Array("./", "./index.html", "./style.css", "./script.js", "./manifest.json", "./icon.png", "./favicon.png");
 
 self.addEventListener("install", function(e) {
   e.waitUntil(
