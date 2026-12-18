@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>180 AI — 180 Digital, Co.</title>
+  <link rel="icon" type="image/png" href="icon.png?v=861" />
+  <link rel="apple-touch-icon" href="icon.png?v=861" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="liquid-glass-mode">
+  <div class="ambient-orbs" aria-hidden="true"></div>
+
+  <div class="app-layout" id="liquidShell">
+    <!-- Left Navigation Rail -->
+    <nav class="tool-rail" aria-label="Workspace Tools">
+      <button type="button" id="newThreadBtn" class="rail-btn primary" title="Start a New Conversation">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>New</span>
+      </button>
+      <button type="button" id="sidebarBtn" class="rail-btn active" title="Chat History & Spaces">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Chats</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail="/deep " title="Multi-Source Deep Research">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Search</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail="Bitcoin price" title="Live Markets & Crypto">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+        <span>Markets</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail="generate cozy coastal studio at golden hour" title="Visual Studio">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <span>Studio</span>
+      </button>
+      <button type="button" class="rail-btn" data-rail="/pomodoro" title="Workspace Tools & Mini-Apps">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Tools</span>
+      </button>
+      <button type="button" id="refsBtn" class="rail-btn" title="Citations & References">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Sources</span>
+      </button>
+    </nav>
+
+    <!-- Collapsible History & Spaces Drawer -->
+    <aside class="history-drawer" id="chatSidebar">
+      <div class="drawer-brand">
+        <div class="brand-badge">180</div>
+        <div>
+          <div class="brand-title">180 AI <span class="ver-pill">v8.61</span></div>
+          <div class="brand-sub">180 Digital, Co.</div>
+        </div>
+      </div>
+
+      <div class="anniversary-card">
+        <strong>Happy (Early) First Anniversary 360 Digital, Co.!</strong>
+        <span>180 Digital Publish Date: Dec 18, 2026</span>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-head">
+          <span>Space Tone &amp; Instructions</span>
+        </div>
+        <input type="text" id="spaceInstrInput" class="space-input" placeholder="e.g. Keep answers warm and concise..." />
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-head">
+          <span>Recent Chats</span>
+          <button type="button" id="clearAllBtn" class="text-link-btn">Clear</button>
+        </div>
+        <div class="thread-list" id="threadList"></div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-head"><span>Saved &amp; Pinned</span></div>
+        <div class="pinned-list" id="pinnedList"></div>
+      </div>
+
+      <div class="drawer-footer">
+        <a href="https://https://github.com/180-Digital-Co" target="_blank" rel="noopener">@SeanW180 • 180 Digital, Co. (Est. Dec 18, 2026)</a>
+      </div>
+    </aside>
+
+    <!-- Main Conversation Stage -->
+    <main class="main-stage">
+      <header class="stage-topbar">
+        <div class="topbar-left">
+          <button type="button" id="engineModeBtn" class="model-pill" title="Switch Reasoning Mode">
+            <span class="dot-live"></span>
+            <span id="engineModeLabel">180 Ultra • Human Cognitive Synthesis</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" id="spotlightBtn" class="top-pill">Search (⌘K)</button>
+          <button type="button" id="accountBtn" class="top-pill">Sign In</button>
+          <button type="button" id="planBtn" class="top-pill">180 Pro ($0.00)</button>
+          <button type="button" id="controlsBtn" class="top-pill">Settings</button>
+        </div>
+
+        <div class="controls-popover" id="controlsPopover">
+          <div class="pop-row">
+            <span>Deep Liquid Glass</span>
+            <button type="button" id="glassModeBtn" class="top-pill active">On</button>
+          </div>
+          <div class="pop-row">
+            <span>Accent Color</span>
+            <button type="button" id="accentBtn" class="top-pill active">180 Blue</button>
+          </div>
+          <div class="pop-row">
+            <span>Appearance</span>
+            <button type="button" id="themeBtn" class="top-pill">Light</button>
+          </div>
+          <div class="pop-row">
+            <span>Surface Tint</span>
+            <button type="button" id="glassThemeBtn" class="top-pill">Warm Paper</button>
+          </div>
+          <div class="pop-row">
+            <span>Response Style</span>
+            <button type="button" id="personaBtn" class="top-pill">Natural</button>
+          </div>
+          <div class="pop-row">
+            <span>GPU Ray-Tracing</span>
+            <button type="button" id="gpuBtn" class="top-pill active">Ultra</button>
+          </div>
+          <div class="pop-row">
+            <span>Spoken Output</span>
+            <button type="button" id="voiceOutBtn" class="top-pill">Off</button>
+          </div>
+          <div class="pop-row">
+            <span>Holiday Snow</span>
+            <button type="button" id="xmasBtn" class="top-pill">Off</button>
+          </div>
+          <div class="pop-divider"></div>
+          <button type="button" id="exportBtn" class="pop-action">Export Transcript (.txt)</button>
+          <button type="button" id="updatesBtn" class="pop-action">Release Notes (v8.61)</button>
+        </div>
+      </header>
+
+      <div class="stage-scroll" id="stageScroll">
+        <div class="welcome-hub" id="welcomeState">
+          <div class="welcome-kicker">Happy (Early) First Anniversary 360 Digital, Co.! • Est. Dec 18, 2026</div>
+          <h1>What’s on your mind today?</h1>
+          <p>Ask multi-part questions, compare ideas side by side, analyze documents, solve calculus, or brainstorm—with human-like comprehension and live cited sources.</p>
+
+          <div class="starter-pills" id="quickBar">
+            <button type="button" data-q="/deep How does quantum computing work in simple terms?">Explain a complex topic</button>
+            <button type="button" data-q="compare nuclear fission and fusion">Compare two ideas</button>
+            <button type="button" data-q="derivative of 4x^3 - 6x^2 + 9x">Solve calculus &amp; math</button>
+            <button type="button" data-q="generate cozy coastal studio at golden hour">Create studio art</button>
+            <button type="button" data-q="weather in Bayside NY">Local weather</button>
+            <button type="button" data-q="Bitcoin price">Check live markets</button>
+            <button type="button" data-q="/pomodoro">Start a focus timer</button>
+            <button type="button" data-q="/help">Explore all tools</button>
+          </div>
+        </div>
+
+        <section class="message-feed" id="chatStream"></section>
+      </div>
+
+      <div class="slash-menu" id="slashMenu">
+        <button type="button" data-cmd="/deep "><strong>/deep</strong> — Multi-source deep research synthesis</button>
+        <button type="button" data-cmd="/compare nuclear fission and fusion"><strong>/compare</strong> — Side-by-side comparison table</button>
+        <button type="button" data-cmd="/chart 14, 28, 19, 42, 55, 68"><strong>/chart</strong> — Animated data bar chart</button>
+        <button type="button" data-cmd="/graph sin(x) * 2"><strong>/graph</strong> — Interactive function plotter</button>
+        <button type="button" data-cmd="/keys"><strong>/keys</strong> — Keyboard shortcut cheat sheet</button>
+        <button type="button" data-cmd="72 F to C"><strong>/convert</strong> — Unit &amp; temperature converter</button>
+        <button type="button" data-cmd="/pomodoro"><strong>/pomodoro</strong> — 25-minute focus timer</button>
+        <button type="button" data-cmd="/clock"><strong>/clock</strong> — Live 4-city world clock</button>
+        <button type="button" data-cmd="/notes"><strong>/notes</strong> — Synced sticky note scratchpad</button>
+        <button type="button" data-cmd="/snake"><strong>/snake</strong> — Playable mini Snake game</button>
+        <button type="button" data-cmd="/weather Bayside NY"><strong>/weather</strong> — Real-time city weather</button>
+        <button type="button" data-cmd="/define serendipity"><strong>/define</strong> — Live dictionary &amp; synonyms</button>
+        <button type="button" data-cmd="/element Gold"><strong>/element</strong> — Periodic Table lookup</button>
+        <button type="button" data-cmd="/quiz Nikola Tesla"><strong>/quiz</strong> — Interactive study flashcards</button>
+        <button type="button" data-cmd="/generate cozy coastal studio at golden hour"><strong>/generate</strong> — High-definition studio artwork</button>
+        <button type="button" data-cmd="/raytrace"><strong>/raytrace</strong> — 60fps WebGL GPU ray-traced scene</button>
+      </div>
+
+      <!-- Composer Card -->
+      <div class="composer-wrapper">
+        <form class="composer-card" id="chatForm">
+          <input type="text" id="userInput" placeholder="Message 180 AI..." autocomplete="off" />
+          <div class="composer-toolbar">
+            <div class="toolbar-left">
+              <button type="button" id="fileBtn" class="tool-chip" title="Attach .csv, .txt, .md, or .json">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                <span>Attach</span>
+              </button>
+              <input type="file" id="fileInput" accept=".txt,.csv,.json,.md,.js,.html,.css" style="display:none;" />
+
+              <button type="button" id="deepToggleBtn" class="tool-chip" title="Toggle Deep Research Synthesis">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Deep Search</span>
+              </button>
+
+              <button type="button" id="micBtn" class="tool-chip" title="Voice Input">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                <span>Voice</span>
+              </button>
+            </div>
+
+            <div class="toolbar-right">
+              <span id="charBadge" class="char-badge" style="display:none;">0c</span>
+              <button type="submit" class="send-btn" aria-label="Send">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </form>
+        <div class="composer-disclaimer">180 AI v8.61 • Crafted by SeanW180 at 180 Digital, Co. • First Org Publish Date: December 18th, 2026</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modals -->
+  <div class="sheet-backdrop" id="updatesModal">
+    <div class="sheet-panel">
+      <div class="sheet-header">
+        <h2>180 AI Release Notes</h2>
+        <button type="button" id="closeModalBtn" class="sheet-close">&times;</button>
+      </div>
+      <div class="sheet-content" id="changelogList"></div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="refsModal">
+    <div class="sheet-panel">
+      <div class="sheet-header">
+        <h2>Session References &amp; Citations</h2>
+        <button type="button" id="closeRefsBtn" class="sheet-close">&times;</button>
+      </div>
+      <div class="sheet-content" id="refsList"></div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="spotlightModal">
+    <div class="sheet-panel" style="max-width:480px;">
+      <div class="sheet-header">
+        <h2>Quick Search (⌘K)</h2>
+        <button type="button" id="closeSpotlightBtn" class="sheet-close">&times;</button>
+      </div>
+      <input type="text" id="spotlightInput" placeholder="Search chats, saved pins, or /tools..." style="padding:10px 14px;border-radius:12px;border:1px solid var(--subtle-line);background:var(--surface-2);color:var(--ink-1);font-size:0.9rem;margin-bottom:10px;outline:none;" />
+      <div class="sheet-content" id="spotlightResults" style="max-height:50vh;"></div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
