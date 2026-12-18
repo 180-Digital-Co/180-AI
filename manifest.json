@@ -1,0 +1,9 @@
+{
+  "name": "180 AI — 180 Digital, Co.",
+  "short_name": "180 AI",
+  "version": "8.61",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#2563eb"
+}
