@@ -1,33 +1,71 @@
-var CACHE_NAME = "180-ai-v861b-firefox-icon";
-var ASSETS = new Array("./", "./index.html", "./style.css", "./script.js", "./manifest.json", "./icon.png", "./favicon.png");
+var CACHE_NAME = "180-ai-v865-shell";
+var CORE_ASSETS = new Array(
+  "./",
+  "./index.html",
+  "./style.css",
+  "./script.js",
+  "./manifest.json",
+  "./favicon.png",
+  "./icon.png"
+);
 
-self.addEventListener("install", function(e) {
-  e.waitUntil(
+self.addEventListener("install", function(event) {
+  self.skipWaiting();
+  event.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(ASSETS);
+      return cache.addAll(CORE_ASSETS).catch(function() {});
     })
   );
-  self.skipWaiting();
 });
 
-self.addEventListener("activate", function(e) {
-  e.waitUntil(
+self.addEventListener("activate", function(event) {
+  event.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(
-        keys.filter(function(k) { return k !== CACHE_NAME; }).map(function(k) { return caches.delete(k); })
+        keys.map(function(key) {
+          if (key !== CACHE_NAME) {
+            return caches.delete(key);
+          }
+        })
       );
+    }).then(function() {
+      return self.clients.claim();
     })
   );
-  self.clients.claim();
 });
 
-self.addEventListener("fetch", function(e) {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    fetch(e.request).catch(function() {
-      return caches.match(e.request).then(function(cached) {
-        return cached || new Response("Offline", { status: 503, statusText: "Offline" });
-      });
-    })
+self.addEventListener("fetch", function(event) {
+  var req = event.request;
+  if (req.method !== "GET") return;
+
+  var url = new URL(req.url);
+
+  if (url.origin !== self.location.origin) {
+    event.respondWith(
+      fetch(req).catch(function() {
+        return new Response(JSON.stringify({ offline: true }), {
+          headers: { "Content-Type": "application/json" }
+        });
+      })
+    );
+    return;
+  }
+
+  event.respondWith(
+    fetch(req)
+      .then(function(networkRes) {
+        if (networkRes && networkRes.status === 200) {
+          var copy = networkRes.clone();
+          caches.open(CACHE_NAME).then(function(cache) {
+            cache.put(req, copy);
+          });
+        }
+        return networkRes;
+      })
+      .catch(function() {
+        return caches.match(req).then(function(cached) {
+          return cached || caches.match("./index.html");
+        });
+      })
   );
 });
