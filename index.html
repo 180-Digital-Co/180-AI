@@ -3,254 +3,221 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>180 AI — 180 Digital, Co.</title>
+  <title>180 AI v8.65 with 180 Search — 180 Digital, Co.</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0071e3" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="icon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon.png" />
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#2563eb" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="liquid-glass-mode">
-  <div class="ambient-orbs" aria-hidden="true"></div>
+<body class="theme-ocean liquid-glass">
+  <div class="glass-atmosphere" aria-hidden="true"></div>
+  <div id="customCursor" class="custom-cursor" aria-hidden="true"></div>
 
-  <div class="app-layout" id="liquidShell">
-    <!-- Left Navigation Rail -->
-    <nav class="tool-rail" aria-label="Workspace Tools">
-      <button type="button" id="newThreadBtn" class="rail-btn primary" title="Start a New Conversation">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>New</span>
+  <div class="app-shell">
+    <!-- Left Icon Rail -->
+    <nav class="icon-rail" aria-label="180 AI Navigation">
+      <button type="button" id="railNewBtn" class="rail-btn active" title="New Tab">
+        <span>+</span><small>New Tab</small>
       </button>
-      <button type="button" id="sidebarBtn" class="rail-btn active" title="Chat History & Spaces">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Chats</span>
+      <button type="button" id="railChatsBtn" class="rail-btn" title="Toggle Sidebar">
+        <span>💬</span><small>Tabs</small>
       </button>
-      <button type="button" class="rail-btn" data-rail="/deep " title="Multi-Source Deep Research">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <span>Search</span>
+      <button type="button" id="railSearchBtn" class="rail-btn" title="180 Search">
+        <span>🔍</span><small>Search</small>
       </button>
-      <button type="button" class="rail-btn" data-rail="Bitcoin price" title="Live Markets & Crypto">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-        <span>Markets</span>
+      <button type="button" id="railMarketsBtn" class="rail-btn" title="Live Markets">
+        <span>📈</span><small>Markets</small>
       </button>
-      <button type="button" class="rail-btn" data-rail="generate cozy coastal studio at golden hour" title="Visual Studio">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-        <span>Studio</span>
+      <button type="button" id="railStudioBtn" class="rail-btn" title="Code & Art Studio">
+        <span>✦</span><small>Studio</small>
       </button>
-      <button type="button" class="rail-btn" data-rail="/pomodoro" title="Workspace Tools & Mini-Apps">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span>Tools</span>
+      <button type="button" id="railToolsBtn" class="rail-btn" title="Math & Utilities">
+        <span>⌘</span><small>Tools</small>
       </button>
-      <button type="button" id="refsBtn" class="rail-btn" title="Citations & References">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        <span>Sources</span>
+      <button type="button" id="railUpdatesBtn" class="rail-btn" title="Release Notes">
+        <span>📋</span><small>Releases</small>
       </button>
     </nav>
 
-    <!-- Collapsible History & Spaces Drawer -->
-    <aside class="history-drawer" id="chatSidebar">
-      <div class="drawer-brand">
+    <!-- Collapsible Side Panel -->
+    <aside class="side-panel" id="sidePanel">
+      <div class="side-brand">
         <div class="brand-badge">180</div>
         <div>
-          <div class="brand-title">180 AI <span class="ver-pill">v8.61b</span></div>
-          <div class="brand-sub">180 Digital, Co.</div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <strong>180 AI</strong>
+            <span class="ver-pill">v8.65</span>
+          </div>
+          <span class="sub-text">with 180 Search • 180 Digital, Co.</span>
         </div>
       </div>
 
-      <div class="anniversary-card">
+      <div class="anniv-banner">
         <strong>Happy (Early) First Anniversary 360 Digital, Co.!</strong>
         <span>180 Digital Publish Date: Dec 18, 2026</span>
       </div>
 
-      <div class="drawer-section">
-        <div class="section-head">
-          <span>Space Tone &amp; Instructions</span>
+      <div class="side-section">
+        <label class="side-label" for="toneInput">Space Tone &amp; Instructions</label>
+        <input type="text" id="toneInput" class="side-input" placeholder="e.g. Give bold opinions and keep it concise..." />
+      </div>
+
+      <div class="side-section" style="flex:1;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span class="side-label" style="margin:0;">Open Tabs &amp; Chats</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="sideNewTabBtn" class="link-mini">+ New</button>
+            <button type="button" id="clearChatsBtn" class="link-mini">Reset All</button>
+          </div>
         </div>
-        <input type="text" id="spaceInstrInput" class="space-input" placeholder="e.g. Keep answers warm and concise..." />
-      </div>
+        <div id="recentChatsList" class="chat-history-list"></div>
 
-      <div class="drawer-section">
-        <div class="section-head">
-          <span>Recent Chats</span>
-          <button type="button" id="clearAllBtn" class="text-link-btn">Clear</button>
+        <span class="side-label" style="margin-top:14px;">Saved &amp; Pinned</span>
+        <div id="pinnedList" class="chat-history-list">
+          <div class="empty-hint">No saved items yet</div>
         </div>
-        <div class="thread-list" id="threadList"></div>
       </div>
 
-      <div class="drawer-section">
-        <div class="section-head"><span>Saved &amp; Pinned</span></div>
-        <div class="pinned-list" id="pinnedList"></div>
-      </div>
-
-      <div class="drawer-footer">
-        <a href="https://github.com" target="_blank" rel="noopener">@SeanW180 • 180 Digital, Co. (Est. Dec 18, 2026)</a>
+      <div class="side-foot">
+        <span>©SeanW180 • 180 Digital, Co. (Est. Dec 18, 2026)</span>
       </div>
     </aside>
 
-    <!-- Main Conversation Stage -->
+    <!-- Main Conversational & 180 Search Workspace -->
     <main class="main-stage">
-      <header class="stage-topbar">
-        <div class="topbar-left">
-          <button type="button" id="engineModeBtn" class="model-pill" title="Switch Reasoning Mode">
-            <span class="dot-live"></span>
-            <span id="engineModeLabel">180 Ultra • Human Cognitive Synthesis</span>
-          </button>
+      <header class="top-bar">
+        <div class="status-pill">
+          <span class="live-dot"></span>
+          <span>180 AI v8.65 with 180 Search • Maxed Cognitive &amp; Visual Synthesis</span>
         </div>
-
-        <div class="topbar-right">
-          <button type="button" id="spotlightBtn" class="top-pill">Search (⌘K)</button>
+        <div class="top-actions">
+          <button type="button" id="quickSearchModalBtn" class="top-pill">180 Search (⌘K)</button>
           <button type="button" id="accountBtn" class="top-pill">Sign In</button>
-          <button type="button" id="planBtn" class="top-pill">180 Pro ($0.00)</button>
-          <button type="button" id="controlsBtn" class="top-pill">Settings</button>
-        </div>
-
-        <div class="controls-popover" id="controlsPopover">
-          <div class="pop-row">
-            <span>Deep Liquid Glass</span>
-            <button type="button" id="glassModeBtn" class="top-pill active">On</button>
-          </div>
-          <div class="pop-row">
-            <span>Accent Color</span>
-            <button type="button" id="accentBtn" class="top-pill active">180 Blue</button>
-          </div>
-          <div class="pop-row">
-            <span>Appearance</span>
-            <button type="button" id="themeBtn" class="top-pill">Light</button>
-          </div>
-          <div class="pop-row">
-            <span>Surface Tint</span>
-            <button type="button" id="glassThemeBtn" class="top-pill">Warm Paper</button>
-          </div>
-          <div class="pop-row">
-            <span>Response Style</span>
-            <button type="button" id="personaBtn" class="top-pill">Natural</button>
-          </div>
-          <div class="pop-row">
-            <span>GPU Ray-Tracing</span>
-            <button type="button" id="gpuBtn" class="top-pill active">Ultra</button>
-          </div>
-          <div class="pop-row">
-            <span>Spoken Output</span>
-            <button type="button" id="voiceOutBtn" class="top-pill">Off</button>
-          </div>
-          <div class="pop-row">
-            <span>Holiday Snow</span>
-            <button type="button" id="xmasBtn" class="top-pill">Off</button>
-          </div>
-          <div class="pop-divider"></div>
-          <button type="button" id="exportBtn" class="pop-action">Export Transcript (.txt)</button>
-          <button type="button" id="updatesBtn" class="pop-action">Release Notes (v8.61b)</button>
+          <button type="button" id="proBtn" class="top-pill">180 Pro ($0.00)</button>
+          <button type="button" id="settingsBtn" class="top-pill accent">Settings</button>
         </div>
       </header>
 
-      <div class="stage-scroll" id="stageScroll">
-        <div class="welcome-hub" id="welcomeState">
-          <div class="welcome-kicker">Happy (Early) First Anniversary 360 Digital, Co.! • Est. Dec 18, 2026</div>
-          <h1>What’s on your mind today?</h1>
-          <p>Ask multi-part questions, compare ideas side by side, analyze documents, solve calculus, or brainstorm—with human-like comprehension and live cited sources.</p>
+      <!-- Browser-Style Multi-Tab Strip (+ Add / × Delete Tabs) -->
+      <div class="workspace-tabs-bar" id="workspaceTabsBar" role="tablist" aria-label="Conversation Tabs"></div>
 
-          <div class="starter-pills" id="quickBar">
-            <button type="button" data-q="/deep How does quantum computing work in simple terms?">Explain a complex topic</button>
-            <button type="button" data-q="compare nuclear fission and fusion">Compare two ideas</button>
-            <button type="button" data-q="derivative of 4x^3 - 6x^2 + 9x">Solve calculus &amp; math</button>
-            <button type="button" data-q="generate cozy coastal studio at golden hour">Create studio art</button>
-            <button type="button" data-q="weather in Bayside NY">Local weather</button>
-            <button type="button" data-q="Bitcoin price">Check live markets</button>
-            <button type="button" data-q="/pomodoro">Start a focus timer</button>
-            <button type="button" data-q="/help">Explore all tools</button>
-          </div>
-        </div>
-
-        <section class="message-feed" id="chatStream"></section>
+      <!-- Live Conversation Thread -->
+      <div class="chat-scroll" id="chatScroll">
+        <div class="chat-container" id="chatContainer"></div>
       </div>
 
-      <div class="slash-menu" id="slashMenu">
-        <button type="button" data-cmd="/deep "><strong>/deep</strong> — Multi-source deep research synthesis</button>
-        <button type="button" data-cmd="/compare nuclear fission and fusion"><strong>/compare</strong> — Side-by-side comparison table</button>
-        <button type="button" data-cmd="/chart 14, 28, 19, 42, 55, 68"><strong>/chart</strong> — Animated data bar chart</button>
-        <button type="button" data-cmd="/graph sin(x) * 2"><strong>/graph</strong> — Interactive function plotter</button>
-        <button type="button" data-cmd="/keys"><strong>/keys</strong> — Keyboard shortcut cheat sheet</button>
-        <button type="button" data-cmd="72 F to C"><strong>/convert</strong> — Unit &amp; temperature converter</button>
-        <button type="button" data-cmd="/pomodoro"><strong>/pomodoro</strong> — 25-minute focus timer</button>
-        <button type="button" data-cmd="/clock"><strong>/clock</strong> — Live 4-city world clock</button>
-        <button type="button" data-cmd="/notes"><strong>/notes</strong> — Synced sticky note scratchpad</button>
-        <button type="button" data-cmd="/snake"><strong>/snake</strong> — Playable mini Snake game</button>
-        <button type="button" data-cmd="/weather Bayside NY"><strong>/weather</strong> — Real-time city weather</button>
-        <button type="button" data-cmd="/define serendipity"><strong>/define</strong> — Live dictionary &amp; synonyms</button>
-        <button type="button" data-cmd="/element Gold"><strong>/element</strong> — Periodic Table lookup</button>
-        <button type="button" data-cmd="/quiz Nikola Tesla"><strong>/quiz</strong> — Interactive study flashcards</button>
-        <button type="button" data-cmd="/generate cozy coastal studio at golden hour"><strong>/generate</strong> — High-definition studio artwork</button>
-        <button type="button" data-cmd="/raytrace"><strong>/raytrace</strong> — 60fps WebGL GPU ray-traced scene</button>
-      </div>
-
-      <!-- Composer Card -->
-      <div class="composer-wrapper">
-        <form class="composer-card" id="chatForm">
-          <input type="text" id="userInput" placeholder="Message 180 AI..." autocomplete="off" />
+      <!-- Bottom Human Composer -->
+      <div class="composer-wrap">
+        <div class="followup-strip" id="followupStrip"></div>
+        <form class="composer-box" id="composerForm">
+          <input type="text" id="messageInput" placeholder="Message 180 AI — show images, compare anything, ask opinions, write code, or use 180 Search..." autocomplete="off" />
           <div class="composer-toolbar">
             <div class="toolbar-left">
-              <button type="button" id="fileBtn" class="tool-chip" title="Attach .csv, .txt, .md, or .json">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                <span>Attach</span>
-              </button>
-              <input type="file" id="fileInput" accept=".txt,.csv,.json,.md,.js,.html,.css" style="display:none;" />
-
-              <button type="button" id="deepToggleBtn" class="tool-chip" title="Toggle Deep Research Synthesis">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span>Deep Search</span>
-              </button>
-
-              <button type="button" id="micBtn" class="tool-chip" title="Voice Input">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-                <span>Voice</span>
-              </button>
+              <button type="button" id="attachBtn" class="tool-chip">📎 Attach</button>
+              <button type="button" id="deepSearchToggle" class="tool-chip active">🔍 180 Search: On</button>
+              <button type="button" id="voiceBtn" class="tool-chip">🎙 Voice</button>
             </div>
-
-            <div class="toolbar-right">
-              <span id="charBadge" class="char-badge" style="display:none;">0c</span>
-              <button type="submit" class="send-btn" aria-label="Send">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-              </button>
-            </div>
+            <button type="submit" class="send-circle" title="Send">↑</button>
           </div>
         </form>
-        <div class="composer-disclaimer">180 AI v8.61b • Crafted by SeanW180 at 180 Digital, Co. • First Org Publish Date: December 18th, 2026</div>
+        <div class="composer-foot">
+          180 AI v8.65 with <strong>180 Search</strong> • Crafted by <strong>SeanW180</strong> at <strong>180 Digital, Co.</strong> • Est. Dec 18, 2026
+        </div>
       </div>
     </main>
   </div>
 
-  <!-- Modals -->
-  <div class="sheet-backdrop" id="updatesModal">
-    <div class="sheet-panel">
-      <div class="sheet-header">
-        <h2>180 AI Release Notes</h2>
-        <button type="button" id="closeModalBtn" class="sheet-close">&times;</button>
+  <!-- Settings Drawer -->
+  <aside class="settings-drawer" id="settingsDrawer">
+    <div class="drawer-head">
+      <div>
+        <h2>Studio Settings</h2>
+        <span class="sub-text">180 Digital, Co. • Appearance</span>
       </div>
-      <div class="sheet-content" id="changelogList"></div>
+      <button type="button" id="closeSettingsBtn" class="icon-close">&times;</button>
+    </div>
+    <div class="drawer-body">
+      <div class="glass-module">
+        <span class="side-label">Atmosphere Theme</span>
+        <div class="chip-grid" id="themeGrid">
+          <button type="button" data-theme="theme-ocean" class="active">Ocean</button>
+          <button type="button" data-theme="theme-midnight">Midnight</button>
+          <button type="button" data-theme="theme-sunset">Sunset</button>
+          <button type="button" data-theme="theme-mint">Mint</button>
+          <button type="button" data-theme="theme-neon">Neon</button>
+          <button type="button" data-theme="theme-celebratory">180 Special</button>
+        </div>
+      </div>
+      <div class="glass-module">
+        <div class="setting-row">
+          <span>Dark Appearance</span>
+          <button type="button" id="darkModeBtn" class="toggle-pill">Off</button>
+        </div>
+        <div class="setting-row" style="margin-top:10px;">
+          <span>Liquid Glass</span>
+          <button type="button" id="glassToggleBtn" class="toggle-pill active">On</button>
+        </div>
+      </div>
+      <div class="glass-module">
+        <span class="side-label">Custom Cursor</span>
+        <div class="chip-grid" id="cursorGrid">
+          <button type="button" data-cursor="default" class="active">Default</button>
+          <button type="button" data-cursor="dot">Dot</button>
+          <button type="button" data-cursor="ring">Ring</button>
+          <button type="button" data-cursor="blob">Blob</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 180 Search Quick Modal (⌘K) -->
+  <div class="modal-backdrop" id="searchModal">
+    <div class="modal-card" style="max-width:580px;">
+      <div class="drawer-head" style="padding:0 0 10px;margin-bottom:10px;">
+        <h2>180 Search — Instant Web &amp; Knowledge</h2>
+        <button type="button" id="closeSearchModal" class="icon-close">&times;</button>
+      </div>
+      <form id="modalSearchForm" style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" id="modalSearchInput" class="side-input" placeholder="Search Wikipedia, DuckDuckGo, PokéAPI, or News..." />
+        <button type="submit" class="top-pill accent">Search</button>
+      </form>
+      <div id="modalSearchResults" style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
-  <div class="sheet-backdrop" id="refsModal">
-    <div class="sheet-panel">
-      <div class="sheet-header">
-        <h2>Session References &amp; Citations</h2>
-        <button type="button" id="closeRefsBtn" class="sheet-close">&times;</button>
+  <!-- Releases Modal -->
+  <div class="modal-backdrop" id="releasesModal">
+    <div class="modal-card" style="max-width:500px;max-height:80vh;display:flex;flex-direction:column;">
+      <div class="drawer-head" style="padding:0 0 10px;margin-bottom:10px;">
+        <h2>180 AI Release Logs</h2>
+        <button type="button" id="closeReleasesModal" class="icon-close">&times;</button>
       </div>
-      <div class="sheet-content" id="refsList"></div>
+      <div id="releasesList" style="overflow-y:auto;display:flex;flex-direction:column;gap:10px;"></div>
     </div>
   </div>
 
-  <div class="sheet-backdrop" id="spotlightModal">
-    <div class="sheet-panel" style="max-width:480px;">
-      <div class="sheet-header">
-        <h2>Quick Search (⌘K)</h2>
-        <button type="button" id="closeSpotlightBtn" class="sheet-close">&times;</button>
+  <!-- Account Modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal-card">
+      <div class="drawer-head" style="padding:0 0 10px;margin-bottom:10px;">
+        <h2>180 Account</h2>
+        <button type="button" id="closeAuthModal" class="icon-close">&times;</button>
       </div>
-      <input type="text" id="spotlightInput" placeholder="Search chats, saved pins, or /tools..." style="padding:10px 14px;border-radius:12px;border:1px solid var(--subtle-line);background:var(--surface-2);color:var(--ink-1);font-size:0.9rem;margin-bottom:10px;outline:none;" />
-      <div class="sheet-content" id="spotlightResults" style="max-height:50vh;"></div>
+      <form id="authForm" style="display:flex;flex-direction:column;gap:10px;">
+        <input type="text" id="authName" class="side-input" placeholder="Your Name (e.g. SeanW180)" required />
+        <input type="email" id="authEmail" class="side-input" placeholder="Email" required />
+        <button type="submit" class="top-pill accent" style="padding:10px;">Save Profile</button>
+      </form>
     </div>
   </div>
 
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(function() {});
+    }
+  </script>
   <script src="script.js"></script>
 </body>
 </html>
