@@ -1,4 +1,4 @@
-var CACHE_NAME = "180-ai-v865-shell";
+var CACHE_NAME = "180-ai-v873-modern";
 var CORE_ASSETS = new Array(
   "./",
   "./index.html",
