@@ -1,14 +1,14 @@
 {
-  "name": "180 AI v8.65 with 180 Search — 180 Digital, Co.",
+  "name": "180 AI — 180 Digital, Co.",
   "short_name": "180 AI",
-  "version": "8.65",
-  "description": "180 AI v8.65 with 180 Search — Maxed-out cognitive synthesis, exact entity resolution, real-time image search & AI canvas art studio, opinion verdicts, and multi-tab workspace by SeanW180 at 180 Digital, Co.",
+  "version": "8.73",
+  "description": "180 AI with 180 Search by 180 Digital, Co.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#dbeafe",
-  "theme_color": "#0071e3",
+  "background_color": "#0d0e11",
+  "theme_color": "#0d0e11",
   "categories": ["productivity", "utilities", "education"],
   "icons": [
     {
