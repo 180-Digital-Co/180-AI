@@ -3,213 +3,244 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>180 AI v8.65 with 180 Search — 180 Digital, Co.</title>
+  <title>180 AI — 180 Digital, Co.</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0071e3" />
+  <meta name="theme-color" content="#0d0e11" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="icon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="theme-ocean liquid-glass">
-  <div class="glass-atmosphere" aria-hidden="true"></div>
+<body class="theme-dark is-empty">
   <div id="customCursor" class="custom-cursor" aria-hidden="true"></div>
+  <input type="file" id="hiddenFileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,image/*" hidden />
 
-  <div class="app-shell">
-    <!-- Left Icon Rail -->
-    <nav class="icon-rail" aria-label="180 AI Navigation">
-      <button type="button" id="railNewBtn" class="rail-btn active" title="New Tab">
-        <span>+</span><small>New Tab</small>
+  <header class="app-topbar">
+    <div class="topbar-left">
+      <a href="#top" id="brandHomeLink" class="brand-link">
+        <span class="brand-badge">180</span>
+        <span>180 AI</span>
+      </a>
+      <span class="divider-slash">/</span>
+      <button type="button" id="historyDrawerBtn" class="switcher-btn" title="Switch or manage tabs">
+        <span id="activeTabTitleLabel">Workspace</span>
+        <span class="tab-count-badge" id="tabCountBadge">1</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
-      <button type="button" id="railChatsBtn" class="rail-btn" title="Toggle Sidebar">
-        <span>💬</span><small>Tabs</small>
+      <button type="button" id="newTabBtn" class="icon-plus-btn" title="New tab">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
-      <button type="button" id="railSearchBtn" class="rail-btn" title="180 Search">
-        <span>🔍</span><small>Search</small>
-      </button>
-      <button type="button" id="railMarketsBtn" class="rail-btn" title="Live Markets">
-        <span>📈</span><small>Markets</small>
-      </button>
-      <button type="button" id="railStudioBtn" class="rail-btn" title="Code & Art Studio">
-        <span>✦</span><small>Studio</small>
-      </button>
-      <button type="button" id="railToolsBtn" class="rail-btn" title="Math & Utilities">
-        <span>⌘</span><small>Tools</small>
-      </button>
-      <button type="button" id="railUpdatesBtn" class="rail-btn" title="Release Notes">
-        <span>📋</span><small>Releases</small>
-      </button>
-    </nav>
+    </div>
 
-    <!-- Collapsible Side Panel -->
-    <aside class="side-panel" id="sidePanel">
-      <div class="side-brand">
-        <div class="brand-badge">180</div>
-        <div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <strong>180 AI</strong>
-            <span class="ver-pill">v8.65</span>
-          </div>
-          <span class="sub-text">with 180 Search • 180 Digital, Co.</span>
+    <div class="topbar-right">
+      <button type="button" id="quickSearchBtn" class="topbar-link">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Search</span>
+        <kbd>⌘K</kbd>
+      </button>
+      <button type="button" id="settingsBtn" class="topbar-link">Settings</button>
+      <button type="button" id="accountBtn" class="account-pill">Sign in</button>
+    </div>
+  </header>
+
+  <div class="viewport-scroll" id="viewportScroll">
+    <section class="empty-view" id="homeStage">
+      <div class="empty-inner">
+        <div class="heading-row">
+          <h1 class="empty-heading">180 AI</h1>
+          <span class="subtle-tag">with 180 Search</span>
         </div>
-      </div>
 
-      <div class="anniv-banner">
-        <strong>Happy (Early) First Anniversary 360 Digital, Co.!</strong>
-        <span>180 Digital Publish Date: Dec 18, 2026</span>
-      </div>
-
-      <div class="side-section">
-        <label class="side-label" for="toneInput">Space Tone &amp; Instructions</label>
-        <input type="text" id="toneInput" class="side-input" placeholder="e.g. Give bold opinions and keep it concise..." />
-      </div>
-
-      <div class="side-section" style="flex:1;overflow-y:auto;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span class="side-label" style="margin:0;">Open Tabs &amp; Chats</span>
-          <div style="display:flex;gap:8px;">
-            <button type="button" id="sideNewTabBtn" class="link-mini">+ New</button>
-            <button type="button" id="clearChatsBtn" class="link-mini">Reset All</button>
-          </div>
-        </div>
-        <div id="recentChatsList" class="chat-history-list"></div>
-
-        <span class="side-label" style="margin-top:14px;">Saved &amp; Pinned</span>
-        <div id="pinnedList" class="chat-history-list">
-          <div class="empty-hint">No saved items yet</div>
-        </div>
-      </div>
-
-      <div class="side-foot">
-        <span>©SeanW180 • 180 Digital, Co. (Est. Dec 18, 2026)</span>
-      </div>
-    </aside>
-
-    <!-- Main Conversational & 180 Search Workspace -->
-    <main class="main-stage">
-      <header class="top-bar">
-        <div class="status-pill">
-          <span class="live-dot"></span>
-          <span>180 AI v8.65 with 180 Search • Maxed Cognitive &amp; Visual Synthesis</span>
-        </div>
-        <div class="top-actions">
-          <button type="button" id="quickSearchModalBtn" class="top-pill">180 Search (⌘K)</button>
-          <button type="button" id="accountBtn" class="top-pill">Sign In</button>
-          <button type="button" id="proBtn" class="top-pill">180 Pro ($0.00)</button>
-          <button type="button" id="settingsBtn" class="top-pill accent">Settings</button>
-        </div>
-      </header>
-
-      <!-- Browser-Style Multi-Tab Strip (+ Add / × Delete Tabs) -->
-      <div class="workspace-tabs-bar" id="workspaceTabsBar" role="tablist" aria-label="Conversation Tabs"></div>
-
-      <!-- Live Conversation Thread -->
-      <div class="chat-scroll" id="chatScroll">
-        <div class="chat-container" id="chatContainer"></div>
-      </div>
-
-      <!-- Bottom Human Composer -->
-      <div class="composer-wrap">
-        <div class="followup-strip" id="followupStrip"></div>
-        <form class="composer-box" id="composerForm">
-          <input type="text" id="messageInput" placeholder="Message 180 AI — show images, compare anything, ask opinions, write code, or use 180 Search..." autocomplete="off" />
-          <div class="composer-toolbar">
-            <div class="toolbar-left">
-              <button type="button" id="attachBtn" class="tool-chip">📎 Attach</button>
-              <button type="button" id="deepSearchToggle" class="tool-chip active">🔍 180 Search: On</button>
-              <button type="button" id="voiceBtn" class="tool-chip">🎙 Voice</button>
+        <form class="command-box" id="homeSearchForm">
+          <div id="homeAttachmentChip" class="attachment-preview" hidden></div>
+          <input type="text" id="homeInput" placeholder="Ask a question, attach a file, compare two subjects, or search the web..." autocomplete="off" autofocus />
+          <div class="command-footer">
+            <label class="web-check">
+              <input type="checkbox" id="homeWebCheck" checked />
+              <span>Include 180 Search web sources</span>
+            </label>
+            <div class="command-btns">
+              <button type="button" id="homeAttachBtn" class="icon-action-btn" title="Attach file or image">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                <span>Attach</span>
+              </button>
+              <button type="button" id="homeVoiceBtn" class="icon-action-btn" title="Voice input">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+                <span>Voice</span>
+              </button>
+              <button type="submit" class="solid-btn">
+                <span>Submit</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
             </div>
-            <button type="submit" class="send-circle" title="Send">↑</button>
           </div>
         </form>
-        <div class="composer-foot">
-          180 AI v8.65 with <strong>180 Search</strong> • Crafted by <strong>SeanW180</strong> at <strong>180 Digital, Co.</strong> • Est. Dec 18, 2026
-        </div>
+        <p class="session-hint" id="guestSessionHint">Guest session — tabs are temporary until you sign in.</p>
       </div>
-    </main>
+    </section>
+
+    <section class="reader-view" id="resultsStage">
+      <div class="reader-query-strip">
+        <form class="inline-query-form" id="followUpForm">
+          <button type="button" id="resultsAttachBtn" class="icon-action-btn compact" title="Attach file">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <input type="text" id="followUpInput" placeholder="Ask a follow-up or enter a new query..." autocomplete="off" />
+          <label class="web-check compact">
+            <input type="checkbox" id="resultsWebCheck" checked />
+            <span>180 Search</span>
+          </label>
+          <button type="submit" class="solid-btn compact">
+            <span>Submit</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+          </button>
+        </form>
+        <div id="resultsAttachmentChip" class="attachment-preview" style="max-width:960px;margin:8px auto 0;" hidden></div>
+      </div>
+
+      <div class="reader-feed" id="resultsBody"></div>
+    </section>
+
+    <footer class="page-foot">
+      <span>180 Digital, Co.</span>
+    </footer>
   </div>
 
-  <!-- Settings Drawer -->
-  <aside class="settings-drawer" id="settingsDrawer">
+  <!-- Tabs & Saved Drawer -->
+  <aside class="slide-drawer left" id="historyDrawer">
     <div class="drawer-head">
-      <div>
-        <h2>Studio Settings</h2>
-        <span class="sub-text">180 Digital, Co. • Appearance</span>
-      </div>
-      <button type="button" id="closeSettingsBtn" class="icon-close">&times;</button>
+      <h2>Tabs &amp; Saved</h2>
+      <button type="button" id="closeHistoryBtn" class="close-x">&times;</button>
     </div>
-    <div class="drawer-body">
-      <div class="glass-module">
-        <span class="side-label">Atmosphere Theme</span>
-        <div class="chip-grid" id="themeGrid">
-          <button type="button" data-theme="theme-ocean" class="active">Ocean</button>
-          <button type="button" data-theme="theme-midnight">Midnight</button>
-          <button type="button" data-theme="theme-sunset">Sunset</button>
-          <button type="button" data-theme="theme-mint">Mint</button>
-          <button type="button" data-theme="theme-neon">Neon</button>
-          <button type="button" data-theme="theme-celebratory">180 Special</button>
-        </div>
+    <div class="drawer-content">
+      <div id="syncStatusCard" class="sync-notice">
+        <span>Not signed in. Tabs will clear when you close or refresh.</span>
+        <button type="button" id="drawerSignInLink" class="link-btn">Sign in to sync</button>
       </div>
-      <div class="glass-module">
-        <div class="setting-row">
-          <span>Dark Appearance</span>
-          <button type="button" id="darkModeBtn" class="toggle-pill">Off</button>
+
+      <div class="drawer-group">
+        <div class="group-title-row">
+          <span>Tabs</span>
+          <div style="display:flex;gap:10px;">
+            <button type="button" id="drawerNewTabBtn" class="link-btn">+ New tab</button>
+            <button type="button" id="clearAllTabsBtn" class="link-btn">Reset</button>
+          </div>
         </div>
-        <div class="setting-row" style="margin-top:10px;">
-          <span>Liquid Glass</span>
-          <button type="button" id="glassToggleBtn" class="toggle-pill active">On</button>
-        </div>
+        <div id="drawerTabsList" class="item-stack"></div>
       </div>
-      <div class="glass-module">
-        <span class="side-label">Custom Cursor</span>
-        <div class="chip-grid" id="cursorGrid">
-          <button type="button" data-cursor="default" class="active">Default</button>
-          <button type="button" data-cursor="dot">Dot</button>
-          <button type="button" data-cursor="ring">Ring</button>
-          <button type="button" data-cursor="blob">Blob</button>
+
+      <div class="drawer-group">
+        <div class="group-title-row">
+          <span>Saved</span>
+        </div>
+        <div id="drawerSavedList" class="item-stack">
+          <div class="muted-note">No saved items</div>
         </div>
       </div>
     </div>
   </aside>
 
-  <!-- 180 Search Quick Modal (⌘K) -->
+  <!-- Settings & About Drawer -->
+  <aside class="slide-drawer right" id="settingsDrawer">
+    <div class="drawer-head">
+      <h2>Settings</h2>
+      <button type="button" id="closeSettingsBtn" class="close-x">&times;</button>
+    </div>
+    <div class="drawer-content">
+      <div class="drawer-group">
+        <label class="field-label" for="toneInput">Custom Instructions</label>
+        <input type="text" id="toneInput" class="text-field" placeholder="e.g. Keep responses concise" />
+      </div>
+
+      <div class="drawer-group">
+        <span class="field-label">Appearance</span>
+        <div class="option-row" id="themeGrid">
+          <button type="button" data-theme="theme-dark" class="active">Dark</button>
+          <button type="button" data-theme="theme-light">Light</button>
+          <button type="button" data-theme="theme-warm">Warm</button>
+        </div>
+      </div>
+
+      <div class="drawer-group">
+        <span class="field-label">Pointer</span>
+        <div class="option-row" id="cursorGrid">
+          <button type="button" data-cursor="default" class="active">Default</button>
+          <button type="button" data-cursor="dot">Dot</button>
+          <button type="button" data-cursor="ring">Ring</button>
+        </div>
+      </div>
+
+      <div class="drawer-group" style="margin-top:auto;padding-top:14px;border-top:1px solid var(--border);">
+        <span class="field-label">About</span>
+        <p class="muted-note" style="margin:0;">180 AI v8.73 with 180 Search • 180 Digital, Co.</p>
+        <button type="button" id="releasesBtn" class="ghost-btn" style="align-self:flex-start;margin-top:4px;">View version history</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 180 Search Modal (⌘K) -->
   <div class="modal-backdrop" id="searchModal">
-    <div class="modal-card" style="max-width:580px;">
-      <div class="drawer-head" style="padding:0 0 10px;margin-bottom:10px;">
-        <h2>180 Search — Instant Web &amp; Knowledge</h2>
-        <button type="button" id="closeSearchModal" class="icon-close">&times;</button>
+    <div class="modal-box" style="max-width:560px;">
+      <div class="drawer-head" style="padding:0 0 12px;margin-bottom:12px;">
+        <h2>180 Search</h2>
+        <button type="button" id="closeSearchModal" class="close-x">&times;</button>
       </div>
       <form id="modalSearchForm" style="display:flex;gap:8px;margin-bottom:12px;">
-        <input type="text" id="modalSearchInput" class="side-input" placeholder="Search Wikipedia, DuckDuckGo, PokéAPI, or News..." />
-        <button type="submit" class="top-pill accent">Search</button>
+        <input type="text" id="modalSearchInput" class="text-field" placeholder="Search articles, people, or news..." />
+        <button type="submit" class="solid-btn">Search</button>
       </form>
       <div id="modalSearchResults" style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
-  <!-- Releases Modal -->
+  <!-- Version History Modal -->
   <div class="modal-backdrop" id="releasesModal">
-    <div class="modal-card" style="max-width:500px;max-height:80vh;display:flex;flex-direction:column;">
-      <div class="drawer-head" style="padding:0 0 10px;margin-bottom:10px;">
-        <h2>180 AI Release Logs</h2>
-        <button type="button" id="closeReleasesModal" class="icon-close">&times;</button>
+    <div class="modal-box" style="max-width:500px;max-height:80vh;display:flex;flex-direction:column;">
+      <div class="drawer-head" style="padding:0 0 12px;margin-bottom:12px;">
+        <h2>Version History</h2>
+        <button type="button" id="closeReleasesModal" class="close-x">&times;</button>
       </div>
       <div id="releasesList" style="overflow-y:auto;display:flex;flex-direction:column;gap:10px;"></div>
     </div>
   </div>
 
-  <!-- Account Modal -->
+  <!-- Apple / Microsoft-Style 180 Account Modal -->
   <div class="modal-backdrop" id="authModal">
-    <div class="modal-card">
-      <div class="drawer-head" style="padding:0 0 10px;margin-bottom:10px;">
-        <h2>180 Account</h2>
-        <button type="button" id="closeAuthModal" class="icon-close">&times;</button>
+    <div class="modal-box" style="max-width:400px;">
+      <div class="drawer-head" style="padding:0 0 12px;margin-bottom:14px;">
+        <h2 id="authModalHeading">180 Account</h2>
+        <button type="button" id="closeAuthModal" class="close-x">&times;</button>
       </div>
-      <form id="authForm" style="display:flex;flex-direction:column;gap:10px;">
-        <input type="text" id="authName" class="side-input" placeholder="Your Name (e.g. SeanW180)" required />
-        <input type="email" id="authEmail" class="side-input" placeholder="Email" required />
-        <button type="submit" class="top-pill accent" style="padding:10px;">Save Profile</button>
+
+      <form id="authForm" style="display:flex;flex-direction:column;gap:12px;">
+        <p class="muted-note" style="margin:0;">Sign in to save your open tabs, history, and custom instructions across sessions.</p>
+        <div>
+          <label class="field-label" for="authName" style="display:block;margin-bottom:4px;">Full Name</label>
+          <input type="text" id="authName" class="text-field" placeholder="SeanW180" required />
+        </div>
+        <div>
+          <label class="field-label" for="authEmail" style="display:block;margin-bottom:4px;">Email</label>
+          <input type="email" id="authEmail" class="text-field" placeholder="name@180digital.co" required />
+        </div>
+        <button type="submit" class="solid-btn" style="width:100%;padding:9px;margin-top:4px;justify-content:center;">Continue</button>
       </form>
+
+      <div id="accountProfileView" style="display:none;flex-direction:column;gap:14px;">
+        <div class="profile-card">
+          <div class="profile-avatar" id="profileAvatarInitials">SW</div>
+          <div class="profile-details">
+            <strong id="profileDisplayName">SeanW180</strong>
+            <span id="profileDisplayEmail">name@180digital.co</span>
+            <span class="sync-badge">Tabs &amp; History Synced</span>
+          </div>
+        </div>
+        <div class="profile-stats">
+          <div><span class="muted-note">Open tabs</span><strong id="profileTabCount">1</strong></div>
+          <div><span class="muted-note">Saved items</span><strong id="profileSavedCount">0</strong></div>
+          <div><span class="muted-note">Organization</span><strong>180 Digital, Co.</strong></div>
+        </div>
+        <button type="button" id="signOutBtn" class="ghost-btn" style="width:100%;padding:8px;">Sign out</button>
+      </div>
     </div>
   </div>
 
