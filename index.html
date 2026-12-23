@@ -5,241 +5,306 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>180 AI — 180 Digital, Co.</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0d0e11" />
+  <meta name="theme-color" content="#f5f5f7" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="icon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="theme-dark is-empty">
+<body class="theme-soft is-empty">
   <div id="customCursor" class="custom-cursor" aria-hidden="true"></div>
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
   <input type="file" id="hiddenFileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,image/*" hidden />
 
-  <header class="app-topbar">
-    <div class="topbar-left">
-      <a href="#top" id="brandHomeLink" class="brand-link">
-        <span class="brand-badge">180</span>
-        <span>180 AI</span>
-      </a>
-      <span class="divider-slash">/</span>
-      <button type="button" id="historyDrawerBtn" class="switcher-btn" title="Switch or manage tabs">
-        <span id="activeTabTitleLabel">Workspace</span>
-        <span class="tab-count-badge" id="tabCountBadge">1</span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      <button type="button" id="newTabBtn" class="icon-plus-btn" title="New tab">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-    </div>
+  <div class="macos-app">
+    <!-- Native macOS Finder/Notes Sidebar -->
+    <aside class="macos-sidebar" id="workspaceRail">
+      <div class="sidebar-top">
+        <a href="#top" id="brandHomeLink" class="brand-lockup">
+          <span class="app-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" shape-rendering="geometricPrecision">
+              <path d="M2.5 10.5a5.5 5.5 0 0 1 11 0" />
+              <circle cx="8" cy="10.5" r="1.4" fill="#ffffff" stroke="none" />
+            </svg>
+          </span>
+          <span class="app-title">180 AI</span>
+        </a>
+        <span class="version-label" title="Official Release v1.03">v1.03</span>
+      </div>
 
-    <div class="topbar-right">
-      <button type="button" id="quickSearchBtn" class="topbar-link">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <span>Search</span>
-        <kbd>⌘K</kbd>
-      </button>
-      <button type="button" id="settingsBtn" class="topbar-link">Settings</button>
-      <button type="button" id="accountBtn" class="account-pill">Sign in</button>
-    </div>
-  </header>
+      <div class="sidebar-toolbar">
+        <button type="button" id="newThreadBtn" class="mac-btn mac-btn-primary">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" shape-rendering="geometricPrecision">
+            <line x1="8" y1="3" x2="8" y2="13" />
+            <line x1="3" y1="8" x2="13" y2="8" />
+          </svg>
+          <span>New Thread</span>
+        </button>
+        <button type="button" id="quickJumpBtn" class="mac-btn mac-btn-square" title="Quick Jump (⌘K)">
+          <span>⌘K</span>
+        </button>
+      </div>
 
-  <div class="viewport-scroll" id="viewportScroll">
-    <section class="empty-view" id="homeStage">
-      <div class="empty-inner">
-        <div class="heading-row">
-          <h1 class="empty-heading">180 AI</h1>
-          <span class="subtle-tag">with 180 Search</span>
+      <div class="sidebar-scroll">
+        <section class="sidebar-section">
+          <div class="section-label">
+            <span>Threads</span>
+            <button type="button" id="clearAllThreadsBtn" class="text-link">Clear</button>
+          </div>
+          <div id="threadsList" class="sidebar-list"></div>
+        </section>
+
+        <section class="sidebar-section">
+          <div class="section-label">
+            <span>Pinned</span>
+          </div>
+          <div id="pinnedList" class="sidebar-list">
+            <div class="empty-hint">No pinned items</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" id="releasesBtn" class="footer-btn">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+            <polyline points="2 8 5 8 7 3 9 13 11 8 14 8" />
+          </svg>
+          <span>Release Notes</span>
+        </button>
+        <button type="button" id="settingsBtn" class="footer-btn">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+            <circle cx="8" cy="8" r="2.2" />
+            <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1" />
+          </svg>
+          <span>Settings</span>
+        </button>
+        <button type="button" id="profileBtn" class="footer-btn">
+          <span class="status-dot" id="storageDot"></span>
+          <span id="profileLabel">Local Session</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Window Content Area -->
+    <main class="macos-main">
+      <header class="window-toolbar">
+        <div class="toolbar-group">
+          <button type="button" id="mobileMenuBtn" class="mac-btn mac-btn-square mobile-only" title="Toggle Sidebar">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" shape-rendering="geometricPrecision">
+              <line x1="2" y1="4" x2="14" y2="4" />
+              <line x1="2" y1="8" x2="14" y2="8" />
+              <line x1="2" y1="12" x2="14" y2="12" />
+            </svg>
+          </button>
+          <span id="activeThreadTitle" class="window-title">New thread</span>
         </div>
 
-        <form class="command-box" id="homeSearchForm">
-          <div id="homeAttachmentChip" class="attachment-preview" hidden></div>
-          <input type="text" id="homeInput" placeholder="Ask a question, attach a file, compare two subjects, or search the web..." autocomplete="off" autofocus />
-          <div class="command-footer">
-            <label class="web-check">
-              <input type="checkbox" id="homeWebCheck" checked />
-              <span>Include 180 Search web sources</span>
-            </label>
-            <div class="command-btns">
-              <button type="button" id="homeAttachBtn" class="icon-action-btn" title="Attach file or image">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                <span>Attach</span>
+        <div class="toolbar-group">
+          <span class="window-meta">180 Digital, Co. · v1.03</span>
+          <button type="button" id="exportThreadBtn" class="mac-btn" title="Export thread as Markdown">Export .md</button>
+        </div>
+      </header>
+
+      <!-- Scrollable Workspace -->
+      <div class="workspace-body" id="feedScroll">
+        <div class="start-page" id="emptyCanvas">
+          <div class="start-container">
+            <div class="start-top-meta">
+              <span id="greetingText" class="start-greeting">Good evening</span>
+              <span class="meta-sep">·</span>
+              <span id="locationClockPill" class="start-clock">New York, NY · 7:16 PM</span>
+            </div>
+
+            <h1 class="start-heading">180 AI</h1>
+
+            <!-- Native macOS Safari Start Page Favorites Row -->
+            <div class="favorites-label">Favorites</div>
+            <div class="favorites-row">
+              <button type="button" class="workflow-row fav-item" data-q="5!">
+                <span class="fav-squircle">5!</span>
+                <span class="fav-name">Factorial</span>
               </button>
-              <button type="button" id="homeVoiceBtn" class="icon-action-btn" title="Voice input">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
-                <span>Voice</span>
+
+              <button type="button" class="workflow-row fav-item" data-q="derivative of 3x^3 - 4x + 5">
+                <span class="fav-squircle">ƒ′</span>
+                <span class="fav-name">Calculus</span>
               </button>
-              <button type="submit" class="solid-btn">
-                <span>Submit</span>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+
+              <button type="button" class="workflow-row fav-item" data-q="Compare MacBook Air vs ThinkPad X1 Carbon">
+                <span class="fav-squircle">VS</span>
+                <span class="fav-name">Compare</span>
+              </button>
+
+              <button type="button" class="workflow-row fav-item" data-q="Write an interactive HTML/CSS counter button">
+                <span class="fav-squircle">&lt;/&gt;</span>
+                <span class="fav-name">Sandbox</span>
+              </button>
+
+              <button type="button" class="workflow-row fav-item" id="workflowAttachTrigger">
+                <span class="fav-squircle">CSV</span>
+                <span class="fav-name">Open File</span>
               </button>
             </div>
           </div>
-        </form>
-        <p class="session-hint" id="guestSessionHint">Guest session — tabs are temporary until you sign in.</p>
-      </div>
-    </section>
+        </div>
 
-    <section class="reader-view" id="resultsStage">
-      <div class="reader-query-strip">
-        <form class="inline-query-form" id="followUpForm">
-          <button type="button" id="resultsAttachBtn" class="icon-action-btn compact" title="Attach file">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          </button>
-          <input type="text" id="followUpInput" placeholder="Ask a follow-up or enter a new query..." autocomplete="off" />
-          <label class="web-check compact">
-            <input type="checkbox" id="resultsWebCheck" checked />
-            <span>180 Search</span>
+        <div class="messages-column" id="messagesColumn"></div>
+      </div>
+
+      <!-- Bottom Native macOS Input Bar -->
+      <div class="input-dock">
+        <form class="composer-frame" id="composerForm">
+          <div id="attachmentBar" class="attachment-strip" hidden></div>
+
+          <div class="textarea-wrap">
+            <textarea id="promptInput" rows="1" placeholder="Ask a question, solve math, or run code..." autofocus></textarea>
+          </div>
+
+          <div class="composer-footer">
+            <div class="composer-left">
+              <button type="button" id="attachBtn" class="mac-btn" title="Attach file">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                  <path d="M13.5 7.5l-5.3 5.3a3.5 3.5 0 0 1-5-5l5.7-5.7a2.3 2.3 0 0 1 3.3 3.3l-5.7 5.7a1.1 1.1 0 0 1-1.6-1.6l4.9-4.9" />
+                </svg>
+                <span>Attach</span>
+              </button>
+
+              <button type="button" id="voiceBtn" class="mac-btn" title="Dictation">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                  <rect x="6" y="2" width="4" height="7" rx="2" />
+                  <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0" />
+                  <line x1="8" y1="12" x2="8" y2="14" />
+                </svg>
+                <span>Voice</span>
+              </button>
+
+              <label class="mac-toggle-wrap" title="Web grounding">
+                <span class="toggle-text">180 Search</span>
+                <span class="mac-toggle">
+                  <input type="checkbox" id="webSearchCheck" checked />
+                  <span class="mac-toggle-track">
+                    <span class="mac-toggle-thumb"></span>
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            <button type="submit" class="mac-btn mac-btn-primary" id="sendBtn">
+              <span>Run</span>
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
+                <line x1="8" y1="13" x2="8" y2="3" />
+                <polyline points="4 7 8 3 12 7" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings Sheet -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="mac-sheet">
+      <div class="sheet-header">
+        <h2>Settings</h2>
+        <button type="button" id="closeSettingsBtn" class="mac-btn mac-btn-square">&times;</button>
+      </div>
+      <div class="sheet-body">
+        <div class="sheet-field">
+          <span class="sheet-label">Appearance</span>
+          <div class="mac-segmented" id="themeSelector">
+            <button type="button" data-theme="theme-soft" class="active">Light</button>
+            <button type="button" data-theme="theme-dark">Dark</button>
+            <button type="button" data-theme="theme-warm">Paper</button>
+          </div>
+        </div>
+
+        <div class="sheet-field">
+          <span class="sheet-label">Pointer</span>
+          <div class="mac-segmented" id="cursorSelector">
+            <button type="button" data-cursor="default" class="active">Default</button>
+            <button type="button" data-cursor="dot">Dot</button>
+            <button type="button" data-cursor="ring">Ring</button>
+          </div>
+        </div>
+
+        <div class="sheet-switches">
+          <label class="mac-switch-row">
+            <span class="sheet-label">Multi-step query decomposition</span>
+            <span class="mac-toggle">
+              <input type="checkbox" id="betaMultiStepCheck" checked />
+              <span class="mac-toggle-track"><span class="mac-toggle-thumb"></span></span>
+            </span>
           </label>
-          <button type="submit" class="solid-btn compact">
-            <span>Submit</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-          </button>
-        </form>
-        <div id="resultsAttachmentChip" class="attachment-preview" style="max-width:960px;margin:8px auto 0;" hidden></div>
-      </div>
 
-      <div class="reader-feed" id="resultsBody"></div>
-    </section>
-
-    <footer class="page-foot">
-      <span>180 Digital, Co.</span>
-    </footer>
-  </div>
-
-  <!-- Tabs & Saved Drawer -->
-  <aside class="slide-drawer left" id="historyDrawer">
-    <div class="drawer-head">
-      <h2>Tabs &amp; Saved</h2>
-      <button type="button" id="closeHistoryBtn" class="close-x">&times;</button>
-    </div>
-    <div class="drawer-content">
-      <div id="syncStatusCard" class="sync-notice">
-        <span>Not signed in. Tabs will clear when you close or refresh.</span>
-        <button type="button" id="drawerSignInLink" class="link-btn">Sign in to sync</button>
-      </div>
-
-      <div class="drawer-group">
-        <div class="group-title-row">
-          <span>Tabs</span>
-          <div style="display:flex;gap:10px;">
-            <button type="button" id="drawerNewTabBtn" class="link-btn">+ New tab</button>
-            <button type="button" id="clearAllTabsBtn" class="link-btn">Reset</button>
-          </div>
+          <label class="mac-switch-row">
+            <span class="sheet-label">Suggested follow-up chips</span>
+            <span class="mac-toggle">
+              <input type="checkbox" id="betaChipsCheck" checked />
+              <span class="mac-toggle-track"><span class="mac-toggle-thumb"></span></span>
+            </span>
+          </label>
         </div>
-        <div id="drawerTabsList" class="item-stack"></div>
-      </div>
 
-      <div class="drawer-group">
-        <div class="group-title-row">
-          <span>Saved</span>
+        <div class="sheet-field">
+          <label class="sheet-label" for="toneInput">Custom Instructions</label>
+          <input type="text" id="toneInput" class="mac-input" placeholder="e.g. Keep answers concise" />
         </div>
-        <div id="drawerSavedList" class="item-stack">
-          <div class="muted-note">No saved items</div>
+
+        <div class="sheet-field">
+          <label class="sheet-label" for="byokInput">Optional OpenAI-Compatible Key</label>
+          <input type="password" id="byokInput" class="mac-input" placeholder="sk-... (optional, localStorage only)" />
         </div>
       </div>
-    </div>
-  </aside>
-
-  <!-- Settings & About Drawer -->
-  <aside class="slide-drawer right" id="settingsDrawer">
-    <div class="drawer-head">
-      <h2>Settings</h2>
-      <button type="button" id="closeSettingsBtn" class="close-x">&times;</button>
-    </div>
-    <div class="drawer-content">
-      <div class="drawer-group">
-        <label class="field-label" for="toneInput">Custom Instructions</label>
-        <input type="text" id="toneInput" class="text-field" placeholder="e.g. Keep responses concise" />
-      </div>
-
-      <div class="drawer-group">
-        <span class="field-label">Appearance</span>
-        <div class="option-row" id="themeGrid">
-          <button type="button" data-theme="theme-dark" class="active">Dark</button>
-          <button type="button" data-theme="theme-light">Light</button>
-          <button type="button" data-theme="theme-warm">Warm</button>
-        </div>
-      </div>
-
-      <div class="drawer-group">
-        <span class="field-label">Pointer</span>
-        <div class="option-row" id="cursorGrid">
-          <button type="button" data-cursor="default" class="active">Default</button>
-          <button type="button" data-cursor="dot">Dot</button>
-          <button type="button" data-cursor="ring">Ring</button>
-        </div>
-      </div>
-
-      <div class="drawer-group" style="margin-top:auto;padding-top:14px;border-top:1px solid var(--border);">
-        <span class="field-label">About</span>
-        <p class="muted-note" style="margin:0;">180 AI v8.73 with 180 Search • 180 Digital, Co.</p>
-        <button type="button" id="releasesBtn" class="ghost-btn" style="align-self:flex-start;margin-top:4px;">View version history</button>
-      </div>
-    </div>
-  </aside>
-
-  <!-- 180 Search Modal (⌘K) -->
-  <div class="modal-backdrop" id="searchModal">
-    <div class="modal-box" style="max-width:560px;">
-      <div class="drawer-head" style="padding:0 0 12px;margin-bottom:12px;">
-        <h2>180 Search</h2>
-        <button type="button" id="closeSearchModal" class="close-x">&times;</button>
-      </div>
-      <form id="modalSearchForm" style="display:flex;gap:8px;margin-bottom:12px;">
-        <input type="text" id="modalSearchInput" class="text-field" placeholder="Search articles, people, or news..." />
-        <button type="submit" class="solid-btn">Search</button>
-      </form>
-      <div id="modalSearchResults" style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
-  <!-- Version History Modal -->
+  <!-- Release Notes Sheet -->
   <div class="modal-backdrop" id="releasesModal">
-    <div class="modal-box" style="max-width:500px;max-height:80vh;display:flex;flex-direction:column;">
-      <div class="drawer-head" style="padding:0 0 12px;margin-bottom:12px;">
-        <h2>Version History</h2>
-        <button type="button" id="closeReleasesModal" class="close-x">&times;</button>
+    <div class="mac-sheet" style="max-width:460px;">
+      <div class="sheet-header">
+        <h2>Release Notes</h2>
+        <button type="button" id="closeReleasesBtn" class="mac-btn mac-btn-square">&times;</button>
       </div>
-      <div id="releasesList" style="overflow-y:auto;display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="sheet-body">
+        <p class="sheet-caption">180 AI official release history by 180 Digital, Co.</p>
+        <div id="releasesList" class="milestones-stack"></div>
+      </div>
     </div>
   </div>
 
-  <!-- Apple / Microsoft-Style 180 Account Modal -->
-  <div class="modal-backdrop" id="authModal">
-    <div class="modal-box" style="max-width:400px;">
-      <div class="drawer-head" style="padding:0 0 12px;margin-bottom:14px;">
-        <h2 id="authModalHeading">180 Account</h2>
-        <button type="button" id="closeAuthModal" class="close-x">&times;</button>
+  <!-- Quick Jump Sheet (⌘K) -->
+  <div class="modal-backdrop" id="jumpModal">
+    <div class="mac-sheet">
+      <div class="sheet-header">
+        <h2>Quick Jump</h2>
+        <button type="button" id="closeJumpBtn" class="mac-btn mac-btn-square">&times;</button>
       </div>
+      <div class="sheet-body">
+        <input type="text" id="jumpInput" class="mac-input" placeholder="Filter threads or pinned items..." />
+        <div id="jumpResults" class="sidebar-list" style="max-height:220px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
 
-      <form id="authForm" style="display:flex;flex-direction:column;gap:12px;">
-        <p class="muted-note" style="margin:0;">Sign in to save your open tabs, history, and custom instructions across sessions.</p>
-        <div>
-          <label class="field-label" for="authName" style="display:block;margin-bottom:4px;">Full Name</label>
-          <input type="text" id="authName" class="text-field" placeholder="SeanW180" required />
+  <!-- Local Storage Sheet -->
+  <div class="modal-backdrop" id="profileModal">
+    <div class="mac-sheet" style="max-width:360px;">
+      <div class="sheet-header">
+        <h2>Local Browser Storage</h2>
+        <button type="button" id="closeProfileBtn" class="mac-btn mac-btn-square">&times;</button>
+      </div>
+      <form id="profileForm" class="sheet-body">
+        <p class="sheet-caption">Keep threads and pinned items in this browser's localStorage across reloads.</p>
+        <div class="sheet-field">
+          <label class="sheet-label" for="profileNameInput">Display Name</label>
+          <input type="text" id="profileNameInput" class="mac-input" placeholder="Your name" required />
         </div>
-        <div>
-          <label class="field-label" for="authEmail" style="display:block;margin-bottom:4px;">Email</label>
-          <input type="email" id="authEmail" class="text-field" placeholder="name@180digital.co" required />
-        </div>
-        <button type="submit" class="solid-btn" style="width:100%;padding:9px;margin-top:4px;justify-content:center;">Continue</button>
+        <button type="submit" class="mac-btn mac-btn-primary" style="width:100%;">Enable Local Storage</button>
       </form>
-
-      <div id="accountProfileView" style="display:none;flex-direction:column;gap:14px;">
-        <div class="profile-card">
-          <div class="profile-avatar" id="profileAvatarInitials">SW</div>
-          <div class="profile-details">
-            <strong id="profileDisplayName">SeanW180</strong>
-            <span id="profileDisplayEmail">name@180digital.co</span>
-            <span class="sync-badge">Tabs &amp; History Synced</span>
-          </div>
-        </div>
-        <div class="profile-stats">
-          <div><span class="muted-note">Open tabs</span><strong id="profileTabCount">1</strong></div>
-          <div><span class="muted-note">Saved items</span><strong id="profileSavedCount">0</strong></div>
-          <div><span class="muted-note">Organization</span><strong>180 Digital, Co.</strong></div>
-        </div>
-        <button type="button" id="signOutBtn" class="ghost-btn" style="width:100%;padding:8px;">Sign out</button>
+      <div id="profileActiveView" class="sheet-body" style="display:none;">
+        <p class="sheet-caption">Local storage active for <strong id="activeProfileName">User</strong>.</p>
+        <button type="button" id="resetStorageBtn" class="mac-btn" style="width:100%;">Reset Local Storage</button>
       </div>
     </div>
   </div>
