@@ -1,71 +1,23 @@
-var CACHE_NAME = "180-ai-v873-modern";
-var CORE_ASSETS = new Array(
-  "./",
-  "./index.html",
-  "./style.css",
-  "./script.js",
-  "./manifest.json",
-  "./favicon.png",
-  "./icon.png"
-);
+var CACHE_NAME = "180-ai-v1-03";
+var ASSETS = ["./", "./index.html", "./style.css", "./script.js", "./manifest.json", "./favicon.png", "./icon.png"];
 
-self.addEventListener("install", function(event) {
+self.addEventListener("install", function(e) {
+  e.waitUntil(caches.open(CACHE_NAME).then(function(cache) { return cache.addAll(ASSETS); }));
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(CORE_ASSETS).catch(function() {});
-    })
-  );
 });
 
-self.addEventListener("activate", function(event) {
-  event.waitUntil(
+self.addEventListener("activate", function(e) {
+  e.waitUntil(
     caches.keys().then(function(keys) {
-      return Promise.all(
-        keys.map(function(key) {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(function() {
-      return self.clients.claim();
+      return Promise.all(keys.filter(function(k) { return k !== CACHE_NAME; }).map(function(k) { return caches.delete(k); }));
     })
   );
+  self.clients.claim();
 });
 
-self.addEventListener("fetch", function(event) {
-  var req = event.request;
-  if (req.method !== "GET") return;
-
-  var url = new URL(req.url);
-
-  if (url.origin !== self.location.origin) {
-    event.respondWith(
-      fetch(req).catch(function() {
-        return new Response(JSON.stringify({ offline: true }), {
-          headers: { "Content-Type": "application/json" }
-        });
-      })
-    );
-    return;
-  }
-
-  event.respondWith(
-    fetch(req)
-      .then(function(networkRes) {
-        if (networkRes && networkRes.status === 200) {
-          var copy = networkRes.clone();
-          caches.open(CACHE_NAME).then(function(cache) {
-            cache.put(req, copy);
-          });
-        }
-        return networkRes;
-      })
-      .catch(function() {
-        return caches.match(req).then(function(cached) {
-          return cached || caches.match("./index.html");
-        });
-      })
+self.addEventListener("fetch", function(e) {
+  if (e.request.method !== "GET") return;
+  e.respondWith(
+    fetch(e.request).catch(function() { return caches.match(e.request); })
   );
 });
