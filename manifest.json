@@ -1,32 +1,13 @@
 {
   "name": "180 AI — 180 Digital, Co.",
   "short_name": "180 AI",
-  "version": "8.73",
-  "description": "180 AI with 180 Search by 180 Digital, Co.",
+  "version": "1.03",
   "start_url": "./index.html",
-  "scope": "./",
   "display": "standalone",
-  "orientation": "any",
-  "background_color": "#0d0e11",
-  "theme_color": "#0d0e11",
-  "categories": ["productivity", "utilities", "education"],
+  "background_color": "#1b2234",
+  "theme_color": "#1b2234",
   "icons": [
-    {
-      "src": "favicon.png",
-      "sizes": "32x32",
-      "type": "image/png"
-    },
-    {
-      "src": "icon.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "favicon.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
   ]
 }
