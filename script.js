@@ -1,44 +1,62 @@
-var STORAGE_KEY = "180_ai_v873_modern";
+var STORAGE_KEY = "180_ai_official_v103";
 
 var aiState = {
-  theme: "theme-dark",
+  theme: "theme-soft",
   cursorStyle: "default",
   webSearchOn: true,
+  betaMultiStep: true,
+  betaChips: true,
   toneInstruction: "",
+  byokKey: "",
   user: null,
-  activeTabId: null,
-  tabs: new Array(),
-  saved: new Array(),
-  pendingAttachment: null
+  activeThreadId: null,
+  threads: new Array(),
+  pinned: new Array(),
+  pendingAttachment: null,
+  detectedCity: ""
 };
 
 try {
   var rawSaved = localStorage.getItem(STORAGE_KEY);
   if (rawSaved) {
     var parsed = JSON.parse(rawSaved);
-    if (parsed && parsed.user && parsed.user.email) {
-      aiState = Object.assign(aiState, parsed);
-      aiState.pendingAttachment = null;
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
+    if (parsed) {
+      if (parsed.byokKey) aiState.byokKey = parsed.byokKey;
+      if (typeof parsed.betaMultiStep === "boolean") aiState.betaMultiStep = parsed.betaMultiStep;
+      if (typeof parsed.betaChips === "boolean") aiState.betaChips = parsed.betaChips;
+      if (parsed.cursorStyle) aiState.cursorStyle = parsed.cursorStyle;
+      if (parsed.detectedCity) aiState.detectedCity = parsed.detectedCity;
+      if (parsed.user && parsed.user.name) {
+        aiState = Object.assign(aiState, parsed);
+        aiState.pendingAttachment = null;
+      } else {
+        aiState.user = null;
+        aiState.threads = new Array();
+        aiState.pinned = new Array();
+      }
     }
   }
 } catch (e) {}
 
 function saveAiState() {
   try {
-    if (aiState.user && aiState.user.email) {
-      var payload = {
+    if (aiState.user && aiState.user.name) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
         theme: aiState.theme,
         cursorStyle: aiState.cursorStyle,
         webSearchOn: aiState.webSearchOn,
+        betaMultiStep: aiState.betaMultiStep,
+        betaChips: aiState.betaChips,
         toneInstruction: aiState.toneInstruction,
+        byokKey: aiState.byokKey || "",
+        detectedCity: aiState.detectedCity || "",
         user: aiState.user,
-        activeTabId: aiState.activeTabId,
-        tabs: aiState.tabs,
-        saved: aiState.saved
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        activeThreadId: aiState.activeThreadId,
+        threads: aiState.threads,
+        pinned: aiState.pinned
+      }));
+    } else if (aiState.byokKey) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ byokKey: aiState.byokKey }));
     } else {
       localStorage.removeItem(STORAGE_KEY);
     }
@@ -62,8 +80,85 @@ async function getJsonFast(url, timeoutMs) {
   }
 }
 
+/* =========================================================
+   0. LIVE 1-SECOND LOCATION-AWARE CLOCK & GREETING
+   ========================================================= */
+function getFallbackCityFromTimezone() {
+  try {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    if (!tz || tz.indexOf("/") === -1) return "New York, NY";
+    var parts = tz.split("/");
+    var city = parts.at(parts.length - 1).replace(/_/g, " ");
+    return city === "New York" ? "New York, NY" : city;
+  } catch (e) {
+    return "New York, NY";
+  }
+}
+
+function updateLiveGreetingAndClock() {
+  var now = new Date();
+  var hour = now.getHours();
+  var salutation = "Good evening";
+  if (hour >= 5 && hour < 12) {
+    salutation = "Good morning";
+  } else if (hour >= 12 && hour < 17) {
+    salutation = "Good afternoon";
+  }
+
+  var greetingEl = document.getElementById("greetingText");
+  if (greetingEl) {
+    var userSuffix = (aiState.user && aiState.user.name) ? (", " + aiState.user.name) : "";
+    greetingEl.textContent = salutation + userSuffix;
+  }
+
+  var clockEl = document.getElementById("locationClockPill");
+  if (clockEl) {
+    var timeStr = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    var placeStr = aiState.detectedCity || getFallbackCityFromTimezone();
+    clockEl.textContent = placeStr ? (placeStr + " · " + timeStr) : timeStr;
+  }
+}
+
+async function resolveUserLocationLabel() {
+  updateLiveGreetingAndClock();
+  if (aiState.detectedCity) return;
+
+  if (typeof navigator !== "undefined" && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      async function(pos) {
+        var lat = pos.coords.latitude.toFixed(4);
+        var lon = pos.coords.longitude.toFixed(4);
+        var rev = await getJsonFast(
+          u(["api", "bigdatacloud", "net"], ["data", "reverse-geocode-client"]) + "?latitude=" + lat + "&longitude=" + lon + "&localityLanguage=en",
+          3500
+        );
+        if (rev && (rev.locality || rev.city)) {
+          var town = rev.locality || rev.city;
+          var region = rev.principalSubdivisionCode ? rev.principalSubdivisionCode.replace(/^US-/, "") : (rev.principalSubdivision || "");
+          aiState.detectedCity = region ? (town + ", " + region) : town;
+          saveAiState();
+          updateLiveGreetingAndClock();
+        }
+      },
+      async function() {
+        var ipGeo = await getJsonFast(u(["ipapi", "co"], ["json"]), 3200);
+        if (ipGeo && ipGeo.city) {
+          aiState.detectedCity = ipGeo.region_code ? (ipGeo.city + ", " + ipGeo.region_code) : ipGeo.city;
+          saveAiState();
+          updateLiveGreetingAndClock();
+        }
+      },
+      { timeout: 4000, maximumAge: 600000 }
+    );
+  }
+}
+
+setInterval(updateLiveGreetingAndClock, 1000);
+
 function cleanWikiText(raw) {
   return (raw || "")
+    .replace(/\{\\displaystyle[\s\S]*?\}/g, "")
+    .replace(/=\{[^}]+\}/g, "")
     .replace(/\[[^\]]+\]/g, "")
     .replace(/\(\s*[,;]?\s*\)/g, "")
     .replace(/\(\s*Japanese:[^)]*\)/gi, "")
@@ -78,275 +173,292 @@ function cleanCategoryLabel(desc) {
     .trim();
 }
 
+function resolveCoreferences(rawQuery, threadObj) {
+  var q = (rawQuery || "").trim();
+  var topic = threadObj && threadObj.lastTopic ? threadObj.lastTopic : "";
+  if (!topic) return q;
+  return q
+    .replace(/\b(?:he|she|it|they)\b/gi, topic)
+    .replace(/\b(?:him|her|them)\b/gi, topic)
+    .replace(/\b(?:his|hers|its|their)\b/gi, topic + "'s");
+}
+
 function extractCoreSubject(rawQuery) {
-  var q = (rawQuery || "").trim().replace(/[?.!]+$/g, "");
+  // Preserve '!' inside queries unless it's pure conversational punctuation after words
+  var q = (rawQuery || "").trim().replace(/[?.]+$/g, "");
   var stripped = q
-    .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|show|find|get|give)\s+(?:me\s+)?(?:an?\s+)?(?:image|images|photo|photos|picture|pictures|pic|pics|portrait|art|artwork|illustration|drawing)\s+(?:of|for|showing)\s+/i, "")
+    .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|find|get|give)\s+(?:me\s+)?(?:an?\s+)?(?:image|images|photo|photos|picture|pictures|pic|pics|portrait)\s+(?:of|for|showing)\s+/i, "")
     .replace(/^(?:please\s+)?(?:show|find|give)\s+(?:me\s+)?/i, "")
-    .replace(/^(?:who\s+is|who\s+was|what\s+is|what\s+are|what\s+was|tell\s+me\s+about|explain|info\s+on|information\s+about)\s+/i, "")
+    .replace(/^(?:who\s+is|who\s+was|what\s+is|what\s+are|what\s+was|tell\s+me\s+about|explain|info\s+on|information\s+about|history\s+of|causes\s+of|significance\s+of|legacy\s+of)\s+/i, "")
     .trim();
   return stripped || q;
 }
 
 /* =========================================================
-   1. ACCOUNT UI, APPEARANCE, ATTACHMENTS & TAB MANAGEMENT
+   1. WORKSPACE SIDEBAR, POINTER MODES, THREADS & LOCAL PROFILE
    ========================================================= */
-function getInitials(name) {
-  var parts = (name || "U").trim().split(/\s+/);
-  if (parts.length >= 2) return (parts.at(0).charAt(0) + parts.at(1).charAt(0)).toUpperCase();
-  return (name || "U").slice(0, 2).toUpperCase();
+function closeMobileRail() {
+  var rail = document.getElementById("workspaceRail");
+  var back = document.getElementById("sidebarBackdrop");
+  if (rail) rail.classList.remove("open");
+  if (back) back.classList.remove("open");
 }
 
-function syncAccountUI() {
-  var signedIn = Boolean(aiState.user && aiState.user.email);
-  var acctBtn = document.getElementById("accountBtn");
-  var guestHint = document.getElementById("guestSessionHint");
-  var syncCard = document.getElementById("syncStatusCard");
-
-  if (acctBtn) {
-    if (signedIn) {
-      acctBtn.innerHTML = '<span class="acct-dot">' + getInitials(aiState.user.name) + '</span><span>' + aiState.user.name + '</span>';
-    } else {
-      acctBtn.textContent = "Sign in";
-    }
-  }
-
-  if (guestHint) {
-    guestHint.textContent = signedIn
-      ? "Signed in as " + aiState.user.email + " — tabs and saved items sync automatically."
-      : "Guest session — tabs are temporary until you sign in.";
-  }
-
-  if (syncCard) {
-    if (signedIn) {
-      syncCard.innerHTML = '<span>Signed in as <strong>' + aiState.user.name + '</strong> (' + aiState.user.email + '). Tabs are saved automatically.</span>';
-    } else {
-      syncCard.innerHTML = '<span>Not signed in. Tabs will clear when you close or refresh.</span><button type="button" id="drawerSignInLink" class="link-btn">Sign in to sync</button>';
-      var link = document.getElementById("drawerSignInLink");
-      if (link) {
-        link.onclick = function() {
-          document.getElementById("historyDrawer").classList.remove("open");
-          openAccountModal();
-        };
-      }
-    }
-  }
+function syncProfileUI() {
+  var hasProfile = Boolean(aiState.user && aiState.user.name);
+  var dot = document.getElementById("storageDot");
+  var lbl = document.getElementById("profileLabel");
+  if (dot) dot.classList.toggle("online", hasProfile);
+  if (lbl) lbl.textContent = hasProfile ? aiState.user.name + " · Saved" : "Local Session";
+  updateLiveGreetingAndClock();
 }
 
-function openAccountModal() {
-  var modal = document.getElementById("authModal");
-  var form = document.getElementById("authForm");
-  var prof = document.getElementById("accountProfileView");
-  var heading = document.getElementById("authModalHeading");
-  var signedIn = Boolean(aiState.user && aiState.user.email);
+function openProfileModal() {
+  var modal = document.getElementById("profileModal");
+  var form = document.getElementById("profileForm");
+  var activeView = document.getElementById("profileActiveView");
+  var hasProfile = Boolean(aiState.user && aiState.user.name);
 
-  if (signedIn) {
-    if (heading) heading.textContent = "180 Account";
+  if (hasProfile) {
     if (form) form.style.display = "none";
-    if (prof) prof.style.display = "flex";
-    document.getElementById("profileAvatarInitials").textContent = getInitials(aiState.user.name);
-    document.getElementById("profileDisplayName").textContent = aiState.user.name;
-    document.getElementById("profileDisplayEmail").textContent = aiState.user.email;
-    document.getElementById("profileTabCount").textContent = String(aiState.tabs.length);
-    document.getElementById("profileSavedCount").textContent = String(aiState.saved.length);
+    if (activeView) activeView.style.display = "flex";
+    var nameEl = document.getElementById("activeProfileName");
+    if (nameEl) nameEl.textContent = aiState.user.name;
   } else {
-    if (heading) heading.textContent = "Sign in to 180 Account";
     if (form) form.style.display = "flex";
-    if (prof) prof.style.display = "none";
+    if (activeView) activeView.style.display = "none";
   }
-  modal.classList.add("open");
+  if (modal) modal.classList.add("open");
 }
+
+function applyCursor() {
+  var cur = document.getElementById("customCursor");
+  document.querySelectorAll("#cursorSelector button").forEach(function(b) {
+    b.classList.toggle("active", b.getAttribute("data-cursor") === aiState.cursorStyle);
+  });
+  if (!cur) return;
+  var style = aiState.cursorStyle || "default";
+  document.body.style.cursor = style === "default" ? "auto" : "none";
+  if (style === "default") {
+    cur.style.display = "none";
+    return;
+  }
+  cur.style.display = "block";
+  cur.style.borderRadius = "50%";
+  cur.style.border = "none";
+  cur.style.background = "transparent";
+  if (style === "dot") {
+    cur.style.width = "10px";
+    cur.style.height = "10px";
+    cur.style.background = "var(--sys-blue)";
+  } else if (style === "ring") {
+    cur.style.width = "24px";
+    cur.style.height = "24px";
+    cur.style.border = "2px solid var(--sys-blue)";
+  }
+}
+
+document.addEventListener("mousemove", function(e) {
+  var cur = document.getElementById("customCursor");
+  if (cur && cur.style.display === "block") {
+    cur.style.left = e.clientX + "px";
+    cur.style.top = e.clientY + "px";
+  }
+});
 
 function applyAppearance() {
-  new Array("theme-dark", "theme-light", "theme-warm").forEach(function(t) {
+  new Array("theme-soft", "theme-light", "theme-dark", "theme-warm").forEach(function(t) {
     document.body.classList.remove(t);
   });
-  document.body.classList.add(aiState.theme || "theme-dark");
+  document.body.classList.add(aiState.theme || "theme-soft");
 
-  document.querySelectorAll("#themeGrid button").forEach(function(b) {
+  document.querySelectorAll("#themeSelector button").forEach(function(b) {
     b.classList.toggle("active", b.getAttribute("data-theme") === aiState.theme);
   });
 
   var toneInp = document.getElementById("toneInput");
   if (toneInp && document.activeElement !== toneInp) toneInp.value = aiState.toneInstruction || "";
 
-  var on = aiState.webSearchOn !== false;
-  var c1 = document.getElementById("homeWebCheck");
-  var c2 = document.getElementById("resultsWebCheck");
-  if (c1) c1.checked = on;
-  if (c2) c2.checked = on;
+  var byokInp = document.getElementById("byokInput");
+  if (byokInp && document.activeElement !== byokInp) byokInp.value = aiState.byokKey || "";
 
-  syncAccountUI();
+  var cWeb = document.getElementById("webSearchCheck");
+  var cMulti = document.getElementById("betaMultiStepCheck");
+  var cChips = document.getElementById("betaChipsCheck");
+  if (cWeb) cWeb.checked = aiState.webSearchOn !== false;
+  if (cMulti) cMulti.checked = aiState.betaMultiStep !== false;
+  if (cChips) cChips.checked = aiState.betaChips !== false;
+
+  syncProfileUI();
   applyCursor();
 }
 
-function applyCursor() {
-  var cur = document.getElementById("customCursor");
-  document.querySelectorAll("#cursorGrid button").forEach(function(b) {
-    b.classList.toggle("active", b.getAttribute("data-cursor") === aiState.cursorStyle);
-  });
-  if (!cur) return;
-  var style = aiState.cursorStyle || "default";
-  document.body.style.cursor = style === "default" ? "auto" : "none";
-  if (style === "default") { cur.style.display = "none"; return; }
-  cur.style.display = "block";
-  cur.style.borderRadius = "50%";
-  cur.style.border = "none";
-  cur.style.background = "transparent";
-  if (style === "dot") { cur.style.width = "10px"; cur.style.height = "10px"; cur.style.background = "var(--accent)"; }
-  else if (style === "ring") { cur.style.width = "24px"; cur.style.height = "24px"; cur.style.border = "2px solid var(--accent)"; }
-}
-
-document.addEventListener("mousemove", function(e) {
-  var cur = document.getElementById("customCursor");
-  if (cur && cur.style.display === "block") { cur.style.left = e.clientX + "px"; cur.style.top = e.clientY + "px"; }
-});
-
-function renderAttachmentChips() {
+function renderAttachmentBar() {
   var att = aiState.pendingAttachment;
-  new Array("homeAttachmentChip", "resultsAttachmentChip").forEach(function(id) {
-    var box = document.getElementById(id);
-    if (!box) return;
-    if (!att) {
-      box.hidden = true;
-      box.innerHTML = "";
-      return;
-    }
-    box.hidden = false;
-    box.innerHTML = '<span>Attached: <strong>' + att.name + '</strong></span><button type="button" title="Remove attachment">&times;</button>';
-    box.querySelector("button").onclick = function() {
-      aiState.pendingAttachment = null;
-      renderAttachmentChips();
-    };
-  });
+  var bar = document.getElementById("attachmentBar");
+  if (!bar) return;
+  if (!att) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  bar.hidden = false;
+  bar.innerHTML = '<span>Attached: <strong>' + att.name + '</strong></span><button type="button" title="Remove">&times;</button>';
+  bar.querySelector("button").onclick = function() {
+    aiState.pendingAttachment = null;
+    renderAttachmentBar();
+  };
 }
 
-function createNewTab(initialQuery) {
+function createNewThread(initialQuery) {
   var fresh = {
-    id: "tab_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-    title: "New tab",
+    id: "thr_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+    title: "New thread",
     lastTopic: "",
     lastContextText: "",
+    lastSections: new Array(),
     entries: new Array()
   };
-  aiState.tabs.push(fresh);
-  aiState.activeTabId = fresh.id;
+  aiState.threads.unshift(fresh);
+  aiState.activeThreadId = fresh.id;
   saveAiState();
-  renderTabsAndDrawers();
-  renderActiveStage();
-  if (initialQuery) executeSearchQuery(initialQuery);
+  renderSidebar();
+  renderFeed();
+  if (initialQuery) executePrompt(initialQuery);
   return fresh;
 }
 
-function deleteTabById(tabId) {
-  var idx = aiState.tabs.findIndex(function(t) { return t.id === tabId; });
+function deleteThreadById(threadId) {
+  var idx = aiState.threads.findIndex(function(t) { return t.id === threadId; });
   if (idx === -1) return;
-  aiState.tabs.splice(idx, 1);
-
-  if (!aiState.tabs.length) {
-    createNewTab();
+  aiState.threads.splice(idx, 1);
+  if (!aiState.threads.length) {
+    createNewThread();
     return;
   }
-  if (aiState.activeTabId === tabId) {
-    var nextIdx = Math.min(idx, aiState.tabs.length - 1);
-    aiState.activeTabId = aiState.tabs.at(nextIdx).id;
+  if (aiState.activeThreadId === threadId) {
+    var nextIdx = Math.min(idx, aiState.threads.length - 1);
+    aiState.activeThreadId = aiState.threads.at(nextIdx).id;
   }
   saveAiState();
-  renderTabsAndDrawers();
-  renderActiveStage();
+  renderSidebar();
+  renderFeed();
 }
 
-function getActiveTab() {
-  if (!Array.isArray(aiState.tabs)) aiState.tabs = new Array();
-  var found = aiState.tabs.find(function(t) { return t.id === aiState.activeTabId; });
-  if (!found) found = createNewTab();
+function getActiveThread() {
+  if (!Array.isArray(aiState.threads)) aiState.threads = new Array();
+  var found = aiState.threads.find(function(t) { return t.id === aiState.activeThreadId; });
+  if (!found) found = createNewThread();
   return found;
 }
 
-function renderTabsAndDrawers() {
-  var activeTab = getActiveTab();
-  var isEmpty = !activeTab.entries || !activeTab.entries.length;
+function renderSidebar() {
+  var activeThread = getActiveThread();
+  var isEmpty = !activeThread.entries || !activeThread.entries.length;
   document.body.classList.toggle("is-empty", isEmpty);
 
-  var titleLbl = document.getElementById("activeTabTitleLabel");
-  if (titleLbl) titleLbl.textContent = isEmpty ? "Workspace" : activeTab.title;
+  var crumb = document.getElementById("activeThreadTitle");
+  if (crumb) crumb.textContent = activeThread.title;
 
-  var countBadge = document.getElementById("tabCountBadge");
-  if (countBadge) countBadge.textContent = String(aiState.tabs.length);
+  var expBtn = document.getElementById("exportThreadBtn");
+  if (expBtn) expBtn.hidden = isEmpty;
 
-  var drawerTabs = document.getElementById("drawerTabsList");
-  if (drawerTabs) {
-    drawerTabs.innerHTML = "";
-    aiState.tabs.forEach(function(tab) {
+  var listEl = document.getElementById("threadsList");
+  if (listEl) {
+    listEl.innerHTML = "";
+    aiState.threads.forEach(function(thr) {
       var row = document.createElement("div");
-      row.className = "history-row" + (tab.id === aiState.activeTabId ? " active" : "");
+      row.className = "rail-item" + (thr.id === aiState.activeThreadId ? " active" : "");
 
       var titleSpan = document.createElement("span");
-      titleSpan.className = "history-title";
-      titleSpan.textContent = tab.title;
+      titleSpan.className = "rail-item-title";
+      titleSpan.textContent = thr.title;
       titleSpan.onclick = function() {
-        aiState.activeTabId = tab.id;
+        aiState.activeThreadId = thr.id;
         saveAiState();
-        renderTabsAndDrawers();
-        renderActiveStage();
-        document.getElementById("historyDrawer").classList.remove("open");
+        renderSidebar();
+        renderFeed();
+        closeMobileRail();
       };
 
       var delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "history-del";
+      delBtn.className = "rail-del-btn";
       delBtn.innerHTML = "&times;";
       delBtn.onclick = function(e) {
         e.stopPropagation();
-        deleteTabById(tab.id);
+        deleteThreadById(thr.id);
       };
 
       row.appendChild(titleSpan);
       row.appendChild(delBtn);
-      drawerTabs.appendChild(row);
+      listEl.appendChild(row);
     });
   }
 
-  var savedList = document.getElementById("drawerSavedList");
-  if (savedList) {
-    savedList.innerHTML = "";
-    if (!Array.isArray(aiState.saved) || !aiState.saved.length) {
-      savedList.innerHTML = '<div class="muted-note">No saved items</div>';
+  var pinEl = document.getElementById("pinnedList");
+  if (pinEl) {
+    pinEl.innerHTML = "";
+    if (!Array.isArray(aiState.pinned) || !aiState.pinned.length) {
+      pinEl.innerHTML = '<div class="empty-hint">No pinned items</div>';
     } else {
-      aiState.saved.forEach(function(item, idx) {
+      aiState.pinned.forEach(function(item, idx) {
         var row = document.createElement("div");
-        row.className = "history-row";
+        row.className = "rail-item";
 
         var span = document.createElement("span");
-        span.className = "history-title";
+        span.className = "rail-item-title";
         span.textContent = item.title;
         span.onclick = function() {
-          document.getElementById("historyDrawer").classList.remove("open");
-          executeSearchQuery(item.query);
+          closeMobileRail();
+          executePrompt(item.query);
         };
 
         var del = document.createElement("button");
         del.type = "button";
-        del.className = "history-del";
+        del.className = "rail-del-btn";
         del.innerHTML = "&times;";
         del.onclick = function(e) {
           e.stopPropagation();
-          aiState.saved.splice(idx, 1);
+          aiState.pinned.splice(idx, 1);
           saveAiState();
-          renderTabsAndDrawers();
+          renderSidebar();
         };
 
         row.appendChild(span);
         row.appendChild(del);
-        savedList.appendChild(row);
+        pinEl.appendChild(row);
       });
     }
   }
 }
 
 /* =========================================================
-   2. ENTITY PROFILE, VISUALS & MULTI-ENGINE 180 SEARCH
+   2. ENCYCLOPEDIA PROFILE, CSV & 180 SEARCH GROUNDING
    ========================================================= */
+function parseWikiSections(rawExtract) {
+  var parts = (rawExtract || "").split(/\n==+\s*([^=]+?)\s*==+\n/);
+  var sections = new Array();
+  if (parts.at(0)) sections.push({ heading: "Overview", body: cleanWikiText(parts.at(0)) });
+  for (var i = 1; i < parts.length; i += 2) {
+    var h = (parts.at(i) || "").trim();
+    var b = cleanWikiText(parts.at(i + 1) || "");
+    if (h && b && !/^(references|external links|see also|further reading|notes)$/i.test(h)) {
+      sections.push({ heading: h, body: b });
+    }
+  }
+  return sections;
+}
+
+function parseCsvToGrid(csvText) {
+  var lines = (csvText || "").trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) return null;
+  var rows = lines.slice(0, 14).map(function(line) {
+    return line.split(",").map(function(cell) { return cell.replace(/^["']|["']$/g, "").trim(); });
+  });
+  return { headers: rows.at(0), bodyRows: rows.slice(1), totalRows: lines.length - 1 };
+}
+
 async function fetchEntityProfile(rawName) {
   var cleanName = extractCoreSubject(rawName);
   var slugLow = cleanName.toLowerCase().replace(/[^a-z0-9-]/g, "");
@@ -356,41 +468,26 @@ async function fetchEntityProfile(rawName) {
     if (pokeData && pokeData.name) {
       var speciesData = pokeData.species && pokeData.species.url ? await getJsonFast(pokeData.species.url, 2500) : null;
       var properName = pokeData.name.charAt(0).toUpperCase() + pokeData.name.slice(1);
-      var types = (pokeData.types || new Array()).map(function(t) {
-        return t.type.name.charAt(0).toUpperCase() + t.type.name.slice(1);
-      }).join(" / ");
-      var abilities = (pokeData.abilities || new Array()).map(function(a) {
-        return a.ability.name.replace(/-/g, " ").replace(/\b\w/g, function(c) { return c.toUpperCase(); });
-      }).join(", ");
-
-      var statMap = {};
-      var bst = 0;
-      (pokeData.stats || new Array()).forEach(function(s) {
-        statMap[s.stat.name] = s.base_stat;
-        bst += s.base_stat;
-      });
+      var types = (pokeData.types || new Array()).map(function(t) { return t.type.name.charAt(0).toUpperCase() + t.type.name.slice(1); }).join(" / ");
+      var abilities = (pokeData.abilities || new Array()).map(function(a) { return a.ability.name.replace(/-/g, " ").replace(/\b\w/g, function(c) { return c.toUpperCase(); }); }).join(", ");
+      var statMap = {}, bst = 0;
+      (pokeData.stats || new Array()).forEach(function(s) { statMap[s.stat.name] = s.base_stat; bst += s.base_stat; });
       var statsSummary = "BST " + bst + " (HP " + (statMap.hp || 0) + " / Atk " + (statMap.attack || 0) + " / Def " + (statMap.defense || 0) + " / Sp.Atk " + (statMap["special-attack"] || 0) + " / Sp.Def " + (statMap["special-defense"] || 0) + " / Spd " + (statMap.speed || 0) + ")";
-
       var flavor = "";
       if (speciesData && Array.isArray(speciesData.flavor_text_entries)) {
         var enEntry = speciesData.flavor_text_entries.find(function(f) { return f.language && f.language.name === "en"; });
         if (enEntry && enEntry.flavor_text) flavor = cleanWikiText(enEntry.flavor_text);
       }
-
       var evoFrom = speciesData && speciesData.evolves_from_species ? speciesData.evolves_from_species.name.replace(/\b\w/g, function(c) { return c.toUpperCase(); }) : "Base Form";
       var genLabel = speciesData && speciesData.generation ? speciesData.generation.name.toUpperCase().replace("GENERATION-", "Generation ") : "Pokémon";
       var artworkUrl = pokeData.sprites && pokeData.sprites.other && pokeData.sprites.other["official-artwork"] && pokeData.sprites.other["official-artwork"].front_default;
 
       return {
-        isPokemon: true,
-        properName: properName,
-        bst: bst,
-        statMap: statMap,
-        abilities: abilities,
-        thumbUrl: artworkUrl || null,
+        isPokemon: true, properName: properName, bst: bst, statMap: statMap, abilities: abilities, thumbUrl: artworkUrl || null,
         title: properName + " (Pokémon)",
         overview: flavor || (properName + " is a " + types + "-type Pokémon introduced in " + genLabel + "."),
         fullExtract: flavor + " Abilities: " + abilities + ". " + statsSummary,
+        sections: new Array({ heading: "Competitive Stats", body: statsSummary }),
         category: types + "-type Pokémon (" + genLabel + ")",
         traits: "Abilities: " + abilities + " | Height: " + (pokeData.height / 10) + "m, Weight: " + (pokeData.weight / 10) + "kg",
         background: "Evolves from: " + evoFrom + " • " + statsSummary,
@@ -401,22 +498,21 @@ async function fetchEntityProfile(rawName) {
   }
 
   var titleCaseGuess = cleanName.replace(/\b\w/g, function(c) { return c.toUpperCase(); });
-  var exactUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(titleCaseGuess) + "&redirects=1&prop=extracts|description|pageimages&pithumbsize=420&exchars=2200&explaintext=true&format=json&origin=*";
-  var exactData = await getJsonFast(exactUrl, 3400);
+  var exactUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(titleCaseGuess) + "&redirects=1&prop=extracts|description|pageimages&pithumbsize=420&exchars=4500&explaintext=true&format=json&origin=*";
+  var exactData = await getJsonFast(exactUrl, 3600);
   if (exactData && exactData.query && exactData.query.pages) {
     var firstKey = Object.keys(exactData.query.pages).at(0);
     var exactPage = exactData.query.pages[firstKey];
     if (firstKey !== "-1" && exactPage && exactPage.extract && !/may refer to:/i.test(exactPage.extract.slice(0, 140))) {
-      var cleanedExact = cleanWikiText(exactPage.extract);
-      var eSents = cleanedExact.split(". ").filter(function(s) { return s.length > 22; });
+      var sections = parseWikiSections(exactPage.extract);
+      var leadBody = sections.at(0) ? sections.at(0).body : cleanWikiText(exactPage.extract);
+      var eSents = leadBody.split(". ").filter(function(s) { return s.length > 22; });
       var cleanCat = cleanCategoryLabel(exactPage.description);
       return {
-        isPokemon: false,
-        properName: exactPage.title,
-        thumbUrl: exactPage.thumbnail ? exactPage.thumbnail.source : null,
+        isPokemon: false, properName: exactPage.title, thumbUrl: exactPage.thumbnail ? exactPage.thumbnail.source : null,
         title: exactPage.title,
         overview: eSents.at(0) ? (eSents.at(0).endsWith(".") ? eSents.at(0) : eSents.at(0) + ".") : cleanName,
-        fullExtract: cleanedExact,
+        fullExtract: leadBody, sections: sections,
         category: cleanCat ? cleanCat.charAt(0).toUpperCase() + cleanCat.slice(1) : "Topic",
         traits: eSents.at(1) ? (eSents.at(1).endsWith(".") ? eSents.at(1) : eSents.at(1) + ".") : "Documented subject.",
         background: eSents.at(2) ? (eSents.at(2).endsWith(".") ? eSents.at(2) : eSents.at(2) + ".") : "Verified via 180 Search.",
@@ -431,34 +527,29 @@ async function fetchEntityProfile(rawName) {
   var ddgUrl = u(["api", "duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(cleanName) + "&format=json&no_html=1&skip_disambig=1";
 
   var res = await Promise.all(new Array(getJsonFast(osUrl, 3000), getJsonFast(wikiSearchUrl, 3600), getJsonFast(ddgUrl, 3000)));
-  var osData = res.at(0);
-  var sData = res.at(1);
-  var ddg = res.at(2);
+  var osData = res.at(0), sData = res.at(1), ddg = res.at(2);
 
   var bestTitle = (osData && Array.isArray(osData.at(1)) && osData.at(1).at(0)) ? osData.at(1).at(0) : null;
   if (!bestTitle && sData && sData.query && Array.isArray(sData.query.search)) {
-    var nonList = sData.query.search.find(function(item) {
-      return !/^list of /i.test(item.title) && !/\(disambiguation\)/i.test(item.title);
-    });
+    var nonList = sData.query.search.find(function(item) { return !/^list of /i.test(item.title) && !/\(disambiguation\)/i.test(item.title); });
     bestTitle = nonList ? nonList.title : (sData.query.search.at(0) && sData.query.search.at(0).title);
   }
 
   if (bestTitle) {
-    var pUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(bestTitle) + "&redirects=1&prop=extracts|description|pageimages&pithumbsize=420&exchars=2200&explaintext=true&format=json&origin=*";
+    var pUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(bestTitle) + "&redirects=1&prop=extracts|description|pageimages&pithumbsize=420&exchars=4500&explaintext=true&format=json&origin=*";
     var pData = await getJsonFast(pUrl, 3600);
     if (pData && pData.query && pData.query.pages) {
       var page = pData.query.pages[Object.keys(pData.query.pages).at(0)];
       if (page && page.extract) {
-        var cleaned = cleanWikiText(page.extract);
-        var sents = cleaned.split(". ").filter(function(s) { return s.length > 22; });
+        var pSections = parseWikiSections(page.extract);
+        var pLead = pSections.at(0) ? pSections.at(0).body : cleanWikiText(page.extract);
+        var sents = pLead.split(". ").filter(function(s) { return s.length > 22; });
         var cCat = cleanCategoryLabel(page.description);
         return {
-          isPokemon: false,
-          properName: page.title,
-          thumbUrl: page.thumbnail ? page.thumbnail.source : null,
+          isPokemon: false, properName: page.title, thumbUrl: page.thumbnail ? page.thumbnail.source : null,
           title: page.title,
           overview: sents.at(0) ? (sents.at(0).endsWith(".") ? sents.at(0) : sents.at(0) + ".") : cleanName,
-          fullExtract: cleaned,
+          fullExtract: pLead, sections: pSections,
           category: cCat ? cCat.charAt(0).toUpperCase() + cCat.slice(1) : "Topic",
           traits: sents.at(1) ? (sents.at(1).endsWith(".") ? sents.at(1) : sents.at(1) + ".") : "Documented subject.",
           background: sents.at(2) ? (sents.at(2).endsWith(".") ? sents.at(2) : sents.at(2) + ".") : "Verified via 180 Search.",
@@ -472,181 +563,70 @@ async function fetchEntityProfile(rawName) {
   if (ddg && ddg.AbstractText) {
     var abs = cleanWikiText(ddg.AbstractText);
     return {
-      isPokemon: false,
-      properName: ddg.Heading || cleanName,
-      thumbUrl: null,
-      title: ddg.Heading || cleanName,
-      overview: abs,
-      fullExtract: abs,
-      category: "Summary",
-      traits: "Summary from DuckDuckGo.",
-      background: "180 Search",
+      isPokemon: false, properName: ddg.Heading || cleanName, thumbUrl: null,
+      title: ddg.Heading || cleanName, overview: abs, fullExtract: abs, sections: new Array(),
+      category: "Summary", traits: "Summary from DuckDuckGo.", background: "180 Search",
       url: ddg.AbstractURL || u(["duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(cleanName),
       sourceLabel: "DuckDuckGo — " + (ddg.Heading || cleanName)
     };
   }
 
   return {
-    isPokemon: false,
-    properName: cleanName,
-    thumbUrl: null,
-    title: cleanName,
-    overview: "No direct encyclopedia article matched " + cleanName + ".",
-    fullExtract: "",
-    category: "Web query",
-    traits: "See matching sources on the right.",
-    background: "180 Search",
+    isPokemon: false, properName: cleanName, thumbUrl: null, title: cleanName,
+    overview: "No direct encyclopedia article matched " + cleanName + ".", fullExtract: "", sections: new Array(),
+    category: "Web query", traits: "See matching sources.", background: "180 Search",
     url: u(["duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(cleanName),
     sourceLabel: "Search — " + cleanName
   };
 }
 
-async function fetchVisualGallery(subject, primaryThumb) {
-  var images = new Array();
-  if (primaryThumb) {
-    images.push({
-      title: subject,
-      thumb: primaryThumb,
-      link: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(subject.replace(/ /g, "_"))])
-    });
-  }
-
-  var commonsUrl = u(["commons", "wikimedia", "org"], ["w", "api.php"]) +
-    "?action=query&generator=search&gsrsearch=" + encodeURIComponent(subject) +
-    "&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url&iiurlwidth=400&format=json&origin=*";
-  var data = await getJsonFast(commonsUrl, 3800);
-  if (data && data.query && data.query.pages) {
-    Object.values(data.query.pages).forEach(function(p) {
-      var info = p.imageinfo && p.imageinfo.at(0);
-      if (!info || !info.thumburl) return;
-      var tClean = (p.title || subject).replace(/^File:/i, "").replace(/\.[^.]+$/, "");
-      if (images.length < 4) {
-        images.push({
-          title: tClean,
-          thumb: info.thumburl,
-          link: info.descriptionurl || info.url
-        });
-      }
-    });
-  }
-  return images;
-}
-
 async function run180Search(query) {
   var q = extractCoreSubject(query);
-  var wikiUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&srlimit=5&format=json&origin=*";
+  var wikiUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&srlimit=4&format=json&origin=*";
   var ddgUrl = u(["api", "duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(q) + "&format=json&no_html=1&skip_disambig=1";
-  var googleNewsRss = u(["news", "google", "com"], ["rss", "search"]) + "?q=" + encodeURIComponent(q) + "&hl=en-US&gl=US&ceid=US:en";
-  var rssApi = u(["api", "rss2json", "com"], ["v1", "api.json"]) + "?rss_url=" + encodeURIComponent(googleNewsRss);
 
-  var res = await Promise.all(new Array(
-    getJsonFast(wikiUrl, 3600),
-    getJsonFast(ddgUrl, 3000),
-    getJsonFast(rssApi, 3200)
-  ));
-  var wData = res.at(0);
-  var dData = res.at(1);
-  var nData = res.at(2);
+  var res = await Promise.all(new Array(getJsonFast(wikiUrl, 3400), getJsonFast(ddgUrl, 3000)));
+  var wData = res.at(0), dData = res.at(1);
   var cards = new Array();
 
   if (dData && Array.isArray(dData.Results) && dData.Results.length) {
     dData.Results.slice(0, 2).forEach(function(rObj) {
-      if (rObj.FirstURL && rObj.Text) {
-        cards.push({ title: rObj.Text, snippet: "Official site", url: rObj.FirstURL });
-      }
+      if (rObj.FirstURL && rObj.Text) cards.push({ title: rObj.Text, url: rObj.FirstURL });
     });
   }
-
-  if (dData && dData.AbstractText && dData.AbstractURL) {
-    cards.push({
-      title: dData.Heading || q,
-      snippet: cleanWikiText(dData.AbstractText),
-      url: dData.AbstractURL
-    });
-  }
-
   if (wData && wData.query && Array.isArray(wData.query.search)) {
     wData.query.search.slice(0, 3).forEach(function(item) {
       if (/^list of /i.test(item.title)) return;
-      cards.push({
-        title: item.title + " — Wikipedia",
-        snippet: cleanWikiText(item.snippet.replace(/<[^>]+>/g, "")) + ".",
-        url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(item.title.replace(/ /g, "_"))])
-      });
+      cards.push({ title: item.title + " — Wikipedia", url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(item.title.replace(/ /g, "_"))]) });
     });
   }
-
-  if (nData && Array.isArray(nData.items)) {
-    nData.items.slice(0, 2).forEach(function(newsItem) {
-      cards.push({
-        title: newsItem.title,
-        snippet: newsItem.author || "News",
-        url: newsItem.link
-      });
-    });
-  }
-
-  return cards.slice(0, 6);
+  return cards.slice(0, 4);
 }
 /* =========================================================
-   3. COGNITIVE COMPREHENSION, WRITING, FILE ANALYSIS & TOOLS
+   3. MAXED INTELLIGENCE ENGINE (5! FIX, CALCULUS, DISCRETE & MATRIX)
    ========================================================= */
-function isVisualRequest(rawText) {
-  return /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|show|find|get|give)\s+(?:me\s+)?(?:an?\s+)?(?:image|images|photo|photos|picture|pictures|pic|pics|portrait|art|artwork|illustration|drawing)\b/i.test((rawText || "").trim()) ||
-    /^(?:please\s+)?show\s+me\s+/i.test((rawText || "").trim());
+function isGenerativeImageRequest(rawText) {
+  return /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|illustrate)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|artwork|illustration|drawing|wallpaper|portrait|scene)\s+(?:of|showing|with)?\s*/i.test((rawText || "").trim());
 }
 
-function isPureArtDrawRequest(rawText) {
-  return /^(?:please\s+)?(?:draw|paint|sketch|render|generate|create)\s+(?:me\s+)?(?:an?\s+)?(?:abstract|neon|sunset|galaxy|landscape|cyberpunk|gradient|art|artwork|pattern|fractal)/i.test((rawText || "").trim());
-}
-
-function renderProceduralArtCanvas(canvas, prompt) {
-  if (!canvas) return;
-  var ctx = canvas.getContext("2d");
-  var w = canvas.width = 500;
-  var h = canvas.height = 230;
-  var low = (prompt || "").toLowerCase();
-
-  var grad = ctx.createLinearGradient(0, 0, w, h);
-  if (low.indexOf("sunset") !== -1) {
-    grad.addColorStop(0, "#b45309"); grad.addColorStop(0.5, "#be185d"); grad.addColorStop(1, "#1e1b4b");
-  } else if (low.indexOf("neon") !== -1 || low.indexOf("cyber") !== -1) {
-    grad.addColorStop(0, "#0d0e11"); grad.addColorStop(0.5, "#1e3a8a"); grad.addColorStop(1, "#0284c7");
-  } else {
-    grad.addColorStop(0, "#14161b"); grad.addColorStop(0.5, "#1d4ed8"); grad.addColorStop(1, "#60a5fa");
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  var seed = 0;
-  for (var i = 0; i < prompt.length; i++) seed += prompt.charCodeAt(i) * (i + 1);
-
-  for (var j = 0; j < 14; j++) {
-    var x = ((seed * (j + 3) * 37) % w);
-    var y = ((seed * (j + 7) * 53) % h);
-    var r = 20 + ((seed * (j + 2)) % 58);
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = j % 2 === 0 ? "rgba(255, 255, 255, 0.1)" : "rgba(96, 165, 250, 0.14)";
-    ctx.fill();
-  }
+function buildPollinationsImageUrl(promptText) {
+  var cleanPrompt = (promptText || "")
+    .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|illustrate)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|artwork|illustration|drawing|wallpaper|portrait|scene)\s+(?:of|showing|with)?\s*/i, "")
+    .trim() || promptText;
+  var seed = Math.floor(Math.random() * 999999);
+  return u(["image", "pollinations", "ai"], ["prompt", encodeURIComponent(cleanPrompt)]) + "?width=768&height=512&nologo=true&seed=" + seed;
 }
 
 function parseComparisonOrOpinion(rawText) {
-  var q = (rawText || "").trim().replace(/[?.!]+$/g, "");
-
+  var q = (rawText || "").trim().replace(/[?.]+$/g, "");
   var opMatch = q.match(/^(?:who|which|what)\s+(?:is|are|would be|do you think is)\s+(?:better|stronger|faster|smarter|greater|superior|best)(?:\s+(?:between|among))?[\s:,-]+(.+?)\s+(?:or|vs\.?|versus|and)\s+(.+)$/i);
-  if (opMatch) return { a: opMatch.at(1).trim(), b: opMatch.at(2).trim(), wantsOpinion: true };
-
+  if (opMatch) return { a: opMatch.at(1).trim(), b: opMatch.at(2).trim() };
   var pickMatch = q.match(/^(?:should i (?:pick|choose|buy|get|use)|pick between|choose between)[\s:,-]+(.+?)\s+(?:or|and|vs\.?|versus)\s+(.+)$/i);
-  if (pickMatch) return { a: pickMatch.at(1).trim(), b: pickMatch.at(2).trim(), wantsOpinion: true };
-
+  if (pickMatch) return { a: pickMatch.at(1).trim(), b: pickMatch.at(2).trim() };
   var compMatch = q.match(/^(?:compare|difference between|differences between|contrast)[\s:,-]+(.+?)\s+(?:and|vs\.?|versus|with|to|or)\s+(.+)$/i);
-  if (compMatch) return { a: compMatch.at(1).trim(), b: compMatch.at(2).trim(), wantsOpinion: false };
-
+  if (compMatch) return { a: compMatch.at(1).trim(), b: compMatch.at(2).trim() };
   var vsMatch = q.match(/^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i);
-  if (vsMatch) return { a: vsMatch.at(1).trim(), b: vsMatch.at(2).trim(), wantsOpinion: true };
-
+  if (vsMatch) return { a: vsMatch.at(1).trim(), b: vsMatch.at(2).trim() };
   return null;
 }
 
@@ -661,268 +641,403 @@ function extractDistinguishingStrength(profile) {
 
 function buildOpinionVerdict(pA, pB) {
   if (pA.isPokemon && pB.isPokemon) {
-    var spdA = (pA.statMap && pA.statMap.speed) || 0;
-    var spdB = (pB.statMap && pB.statMap.speed) || 0;
+    var spdA = (pA.statMap && pA.statMap.speed) || 0, spdB = (pB.statMap && pB.statMap.speed) || 0;
     var atkA = Math.max((pA.statMap && pA.statMap.attack) || 0, (pA.statMap && pA.statMap["special-attack"]) || 0);
     var atkB = Math.max((pB.statMap && pB.statMap.attack) || 0, (pB.statMap && pB.statMap["special-attack"]) || 0);
-
-    var faster = spdA >= spdB ? pA : pB;
-    var harderHitter = atkA >= atkB ? pA : pB;
-
-    return "**Recommendation: " + faster.properName + " (overall)** — **" + faster.properName + "** is the stronger all-around choice because its higher Speed (**" + Math.max(spdA, spdB) + "**) and abilities (" + faster.abilities + ") let it move first and control the pace. Pick **" + harderHitter.properName + "** instead if you want higher single-hit damage (**" + Math.max(atkA, atkB) + " peak offense**).";
+    var faster = spdA >= spdB ? pA : pB, harderHitter = atkA >= atkB ? pA : pB;
+    return "**Recommendation: " + faster.properName + " (overall)** — Higher Speed (**" + Math.max(spdA, spdB) + "**) lets it move first. Pick **" + harderHitter.properName + "** for higher single-hit damage (**" + Math.max(atkA, atkB) + " peak offense**).";
   }
-
-  var strengthA = extractDistinguishingStrength(pA);
-  var strengthB = extractDistinguishingStrength(pB);
-  return "**Takeaway:** **" + pA.properName + "** stands out for " + strengthA + ", while **" + pB.properName + "** excels through " + strengthB + ". Choosing between them comes down to which set of strengths fits what you value most.";
+  return "**Takeaway:** **" + pA.properName + "** stands out for " + extractDistinguishingStrength(pA) + ", while **" + pB.properName + "** excels through " + extractDistinguishingStrength(pB) + ".";
 }
 
 function summarizeBlockOfText(text) {
   var clean = cleanWikiText(text);
   var sentences = clean.split(/(?<=[.!?])\s+/).filter(function(s) { return s.length > 18; });
   if (sentences.length <= 2) return clean;
-  var bullets = sentences.slice(0, 4).map(function(s) {
-    return s.endsWith(".") ? s : s + ".";
+  return sentences.slice(0, 5).map(function(s) { return s.endsWith(".") ? s : s + "."; });
+}
+
+function factorialBigOrNum(n) {
+  if (n < 0 || !Number.isInteger(n)) return null;
+  if (n <= 170) {
+    var p = 1;
+    for (var i = 2; i <= n; i++) p *= i;
+    return p;
+  }
+  if (typeof BigInt !== "undefined" && n <= 1000) {
+    var bp = BigInt(1);
+    for (var j = BigInt(2); j <= BigInt(n); j++) bp *= j;
+    return bp.toString();
+  }
+  return "Infinity";
+}
+
+function gcdTwo(a, b) {
+  a = Math.abs(Math.round(a));
+  b = Math.abs(Math.round(b));
+  while (b !== 0) {
+    var t = b;
+    b = a % b;
+    a = t;
+  }
+  return a;
+}
+
+function evalPolyAt(terms, x) {
+  var total = 0;
+  terms.forEach(function(t) { total += t.coeff * Math.pow(x, t.exp); });
+  return total;
+}
+
+function parsePolynomialTerms(polyStr) {
+  var cleaned = (polyStr || "").replace(/\s+/g, "").replace(/²/g, "^2").replace(/³/g, "^3").replace(/−/g, "-");
+  var rawTerms = cleaned.match(/[+-]?[^+-]+/g) || new Array();
+  var parsed = new Array();
+  rawTerms.forEach(function(t) {
+    if (!t) return;
+    if (t.indexOf("x") === -1) {
+      var c0 = parseFloat(t);
+      if (!isNaN(c0)) parsed.push({ coeff: c0, exp: 0 });
+      return;
+    }
+    var parts = t.split("x");
+    var cStr = parts.at(0);
+    var coeff = (cStr === "" || cStr === "+") ? 1 : (cStr === "-" ? -1 : parseFloat(cStr));
+    var exp = parts.at(1) && parts.at(1).startsWith("^") ? parseFloat(parts.at(1).slice(1)) : 1;
+    if (!isNaN(coeff) && !isNaN(exp)) parsed.push({ coeff: coeff, exp: exp });
   });
-  return bullets;
+  return parsed;
 }
 
 function solveQuickMathOrUnits(input) {
-  var low = (input || "").toLowerCase().trim();
-  var unitMatch = low.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*(f|fahrenheit|c|celsius|km|kilometers|mi|miles|lbs|pounds|kg|kilograms|gb|mb)\s+(?:to|in)\s+°?\s*(f|fahrenheit|c|celsius|km|kilometers|mi|miles|lbs|pounds|kg|kilograms|gb|mb)$/);
-  if (unitMatch) {
-    var val = parseFloat(unitMatch.at(1)), u1 = unitMatch.at(2), u2 = unitMatch.at(3), out = null;
-    if ((u1 === "f" || u1 === "fahrenheit") && (u2 === "c" || u2 === "celsius")) out = ((val - 32) * 5 / 9).toFixed(2) + " °C";
-    else if ((u1 === "c" || u1 === "celsius") && (u2 === "f" || u2 === "fahrenheit")) out = ((val * 9 / 5) + 32).toFixed(2) + " °F";
-    else if ((u1 === "km" || u1 === "kilometers") && (u2 === "mi" || u2 === "miles")) out = (val * 0.621371).toFixed(3) + " miles";
-    else if ((u1 === "mi" || u1 === "miles") && (u2 === "km" || u2 === "kilometers")) out = (val * 1.60934).toFixed(3) + " km";
-    else if ((u1 === "lbs" || u1 === "pounds") && (u2 === "kg" || u2 === "kilograms")) out = (val * 0.453592).toFixed(3) + " kg";
-    else if ((u1 === "kg" || u1 === "kilograms") && (u2 === "lbs" || u2 === "pounds")) out = (val * 2.20462).toFixed(3) + " lbs";
-    else if (u1 === "gb" && u2 === "mb") out = (val * 1024).toLocaleString() + " MB";
-    else if (u1 === "mb" && u2 === "gb") out = (val / 1024).toFixed(4) + " GB";
-    if (out) return val + " " + u1 + " = **" + out + "**";
-  }
+  // Strip trailing '?' and '.' ONLY — preserve '!' so '5!' is never stripped to '5'
+  var raw = (input || "").trim().replace(/[?.]+$/g, "").trim();
+  var low = raw.toLowerCase().replace(/²/g, "^2").replace(/³/g, "^3").replace(/−/g, "-");
 
-  var derivRegex = new RegExp("(?:derivative of|differentiate|d/dx)\\s*\\(?([0-9x+^.\\s-]+)\\)?");
-  var derivMatch = low.match(derivRegex);
-  if (derivMatch) {
-    var terms = derivMatch.at(1).split(" ").join("").split("-").join("+-").split("+").filter(Boolean);
-    var resTerms = new Array();
-    for (var i = 0; i < terms.length; i++) {
-      var t = terms.at(i);
-      if (t.indexOf("x") === -1) continue;
-      var p = t.split("x");
-      var c = (p.at(0) === "" || p.at(0) === "+") ? 1 : (p.at(0) === "-" ? -1 : parseFloat(p.at(0)));
-      var e = (p.at(1) && p.at(1).indexOf("^") === 0) ? parseFloat(p.at(1).slice(1)) : 1;
-      if (!isNaN(c) && !isNaN(e) && c * e !== 0) {
-        var nc = Number((c * e).toFixed(6)), ne = Number((e - 1).toFixed(6));
-        resTerms.push(ne === 0 ? String(nc) : (ne === 1 ? nc + "x" : nc + "x^" + ne));
+  // 1. Standalone Factorial: "5!", "0!", "what is 5!", "factorial of 5"
+  var factMatch = low.match(/^(?:what\s+is\s+|calculate\s+|compute\s+|solve\s+|evaluate\s+)?(?:(\d+)\s*!|factorial\s+(?:of\s+)?(\d+))$/);
+  if (factMatch) {
+    var n = parseInt(factMatch.at(1) || factMatch.at(2), 10);
+    var fVal = factorialBigOrNum(n);
+    if (fVal !== null) {
+      var formatted = typeof fVal === "number" ? fVal.toLocaleString("en-US") : fVal;
+      var steps = new Array();
+      if (n === 0 || n === 1) {
+        steps.push(n + "! = 1 (by definition)");
+      } else if (n <= 12) {
+        for (var k = n; k >= 1; k--) steps.push(String(k));
+        steps = new Array(n + "! = " + steps.join(" × ") + " = " + formatted);
+      } else {
+        steps.push("Product of all positive integers from 1 to " + n);
       }
+      return {
+        title: n + "! (" + n + " Factorial)",
+        lead: "**" + formatted + "**",
+        bullets: steps
+      };
     }
-    return "**f'(x) = " + (resTerms.length ? resTerms.join(" + ").split("+ -").join("- ") : "0") + "**";
   }
 
-  var expr = low.split("solve").join("").split("calculate").join("").split("what is").join("").split("?").join("").split("^").join("**").trim();
-  if (/[0-9]/.test(expr) && /[+*/%-]/.test(expr) && expr.indexOf("=") === -1) {
-    try {
-      var ans = Function('"use strict"; return (' + expr + ")")();
-      if (typeof ans === "number" && isFinite(ans)) return "**" + Number(ans.toFixed(8)) + "**";
-    } catch (e) {}
+  // 2. Permutations & Combinations: "10P3", "10 nPr 3", "10C3", "10 nCr 3"
+  var combMatch = low.match(/^(?:what\s+is\s+|calculate\s+)?(\d+)\s*(?:npr|p|ncr|c)\s*(\d+)$/);
+  if (combMatch && /[pc]/i.test(low.replace(/calculate/g, ""))) {
+    var opToken = low.replace(/^(?:what\s+is\s+|calculate\s+)?\d+\s*/, "").replace(/\s*\d+$/, "");
+    var isPerm = opToken.indexOf("p") !== -1;
+    var nVal = parseInt(combMatch.at(1), 10);
+    var rVal = parseInt(combMatch.at(2), 10);
+    if (rVal >= 0 && rVal <= nVal && nVal <= 170) {
+      var numF = factorialBigOrNum(nVal);
+      var denF = isPerm ? factorialBigOrNum(nVal - rVal) : (factorialBigOrNum(rVal) * factorialBigOrNum(nVal - rVal));
+      var resComb = Math.round(numF / denF);
+      var label = isPerm ? (nVal + "P" + rVal + " (Permutations)") : (nVal + "C" + rVal + " (Combinations)");
+      return {
+        title: label,
+        lead: "**" + resComb.toLocaleString("en-US") + "**",
+        bullets: new Array(
+          isPerm
+            ? "**Formula:** n! / (n − r)! = " + nVal + "! / " + (nVal - rVal) + "!"
+            : "**Formula:** n! / (r!(n − r)!) = " + nVal + "! / (" + rVal + "! × " + (nVal - rVal) + "!)"
+        )
+      };
+    }
+  }
+
+  // 3. Quadratic Equation Solver: "2x^2 - 5x - 3 = 0"
+  var quadMatch = low.replace(/^solve\s+/g, "").replace(/\s+/g, "").match(/^([+-]?\d*(?:\.\d+)?)x\^2([+-]\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)=0$/);
+  if (quadMatch) {
+    var qa = (quadMatch.at(1) === "" || quadMatch.at(1) === "+") ? 1 : (quadMatch.at(1) === "-" ? -1 : parseFloat(quadMatch.at(1)));
+    var qb = (quadMatch.at(2) === "" || quadMatch.at(2) === "+") ? 1 : (quadMatch.at(2) === "-" ? -1 : parseFloat(quadMatch.at(2)));
+    var qc = parseFloat(quadMatch.at(3));
+    if (!isNaN(qa) && qa !== 0 && !isNaN(qb) && !isNaN(qc)) {
+      var disc = qb * qb - 4 * qa * qc;
+      if (disc > 0) {
+        var r1 = Number(((-qb + Math.sqrt(disc)) / (2 * qa)).toFixed(6));
+        var r2 = Number(((-qb - Math.sqrt(disc)) / (2 * qa)).toFixed(6));
+        return {
+          title: "Quadratic Roots: " + raw,
+          lead: "**x = " + r1 + "** or **x = " + r2 + "**",
+          bullets: new Array(
+            "**Discriminant (Δ):** " + Number(disc.toFixed(6)) + " (two distinct real roots)",
+            "**Axis of symmetry:** x = " + Number((-qb / (2 * qa)).toFixed(6))
+          )
+        };
+      } else if (disc === 0) {
+        var r0 = Number((-qb / (2 * qa)).toFixed(6));
+        return { title: "Quadratic Root: " + raw, lead: "**x = " + r0 + "**", bullets: new Array("**Discriminant (Δ):** 0 (one repeated real root)") };
+      }
+      var realP = Number((-qb / (2 * qa)).toFixed(4)), imagP = Number((Math.sqrt(-disc) / (2 * qa)).toFixed(4));
+      return { title: "Complex Roots: " + raw, lead: "**x = " + realP + " ± " + imagP + "i**", bullets: new Array("**Discriminant (Δ):** " + Number(disc.toFixed(6)) + " (complex conjugate roots)") };
+    }
+  }
+
+  // 4. Linear Equation Solver: "3x + 7 = 22"
+  var eqMatch = low.replace(/^solve\s+/g, "").replace(/\s+/g, "").match(/^([+-]?\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)?=([+-]\d+(?:\.\d+)?)$/);
+  if (eqMatch) {
+    var aStr = eqMatch.at(1);
+    var a = (aStr === "" || aStr === "+") ? 1 : (aStr === "-" ? -1 : parseFloat(aStr));
+    var b = eqMatch.at(2) ? parseFloat(eqMatch.at(2)) : 0, c = parseFloat(eqMatch.at(3));
+    if (!isNaN(a) && a !== 0 && !isNaN(b) && !isNaN(c)) {
+      var xVal = Number(((c - b) / a).toFixed(6));
+      return { title: "Solve for x: " + raw, lead: "**x = " + xVal + "**", bullets: new Array("**Step 1:** " + a + "x = " + Number((c - b).toFixed(6)), "**Step 2:** x = " + xVal) };
+    }
+  }
+
+  // 5. Symbolic Derivative: "derivative of 3x^3 - 4x + 5" or "d/dx(x^4 + 2x^2)"
+  var derivMatch = low.match(/^(?:derivative\s+of|differentiate|d\/dx)\s*\(?([0-9x^+\-.\s]+)\)?$/);
+  if (derivMatch) {
+    var pTerms = parsePolynomialTerms(derivMatch.at(1));
+    var dStrings = new Array();
+    pTerms.forEach(function(term) {
+      if (term.exp === 0 || term.coeff === 0) return;
+      var newC = Number((term.coeff * term.exp).toFixed(6));
+      var newE = Number((term.exp - 1).toFixed(6));
+      var prefix = newC >= 0 && dStrings.length > 0 ? "+ " : (newC < 0 ? "− " : "");
+      var absC = Math.abs(newC);
+      if (newE === 0) dStrings.push(prefix + absC);
+      else if (newE === 1) dStrings.push(prefix + (absC === 1 ? "" : absC) + "x");
+      else dStrings.push(prefix + (absC === 1 ? "" : absC) + "x^" + newE);
+    });
+    return {
+      title: "Derivative: d/dx (" + derivMatch.at(1).trim() + ")",
+      lead: "**" + (dStrings.length ? dStrings.join(" ") : "0") + "**",
+      bullets: new Array("**Rule applied:** Power rule d/dx [axⁿ] = a·n·xⁿ⁻¹")
+    };
+  }
+
+  // 6. Definite & Indefinite Integral: "integrate x^2 from 0 to 3" or "integral of 3x^2 + 2x"
+  var intDefMatch = low.match(/^(?:integrate|integral\s+of)\s+([0-9x^+\-.\s]+?)\s+from\s+(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/);
+  if (intDefMatch) {
+    var iTerms = parsePolynomialTerms(intDefMatch.at(1));
+    var lower = parseFloat(intDefMatch.at(2)), upper = parseFloat(intDefMatch.at(3));
+    var antiTerms = iTerms.map(function(t) { return { coeff: t.coeff / (t.exp + 1), exp: t.exp + 1 }; });
+    var defVal = Number((evalPolyAt(antiTerms, upper) - evalPolyAt(antiTerms, lower)).toFixed(6));
+    return {
+      title: "Definite Integral: ∫(" + intDefMatch.at(1).trim() + ") dx from " + lower + " to " + upper,
+      lead: "**" + defVal.toLocaleString("en-US") + "**",
+      bullets: new Array("**Bounds:** F(" + upper + ") − F(" + lower + ") = " + defVal)
+    };
+  }
+
+  // 7. Number Theory: Primality, Prime Factorization, GCD & LCM
+  var isPrimeMatch = low.match(/^is\s+(\d+)\s+(?:a\s+)?prime(?:\s+number)?$/);
+  if (isPrimeMatch) {
+    var pNum = parseInt(isPrimeMatch.at(1), 10);
+    if (pNum >= 2 && pNum <= 1000000000) {
+      var divFound = null;
+      for (var i = 2; i * i <= pNum; i++) {
+        if (pNum % i === 0) { divFound = i; break; }
+      }
+      return {
+        title: "Primality Test: " + pNum.toLocaleString("en-US"),
+        lead: divFound === null ? "**Yes — " + pNum + " is prime**" : "**No — " + pNum + " is composite**",
+        bullets: new Array(divFound === null ? "Divisible only by 1 and " + pNum : "Smallest prime factor: **" + divFound + "** (" + divFound + " × " + (pNum / divFound) + ")")
+      };
+    }
+  }
+
+  var primeMatch = low.match(/^(?:prime\s+factor(?:s|ization)?\s+(?:of\s+)?|factor\s+)(\d+)$/);
+  if (primeMatch) {
+    var num = parseInt(primeMatch.at(1), 10);
+    if (num >= 2 && num <= 1000000000) {
+      var temp = num, factors = new Array(), d = 2;
+      while (temp > 1 && d * d <= temp) {
+        while (temp % d === 0) { factors.push(d); temp /= d; }
+        d++;
+      }
+      if (temp > 1) factors.push(temp);
+      return { title: "Prime Factorization of " + num.toLocaleString("en-US"), lead: "**" + factors.join(" × ") + "**", bullets: new Array(factors.length === 1 ? "**Prime number**" : "**Composite number** (" + factors.length + " prime factors)") };
+    }
+  }
+
+  var gcdLcmMatch = low.match(/^(gcd|gcf|lcm)\s*\(?\s*(\d+)\s*,\s*(\d+)\s*\)?$/);
+  if (gcdLcmMatch) {
+    var mode = gcdLcmMatch.at(1), v1 = parseInt(gcdLcmMatch.at(2), 10), v2 = parseInt(gcdLcmMatch.at(3), 10);
+    var g = gcdTwo(v1, v2), l = g === 0 ? 0 : Math.abs(v1 * v2) / g;
+    return {
+      title: mode.toUpperCase() + "(" + v1 + ", " + v2 + ")",
+      lead: "**" + (mode === "lcm" ? l : g).toLocaleString("en-US") + "**",
+      bullets: new Array("**GCD:** " + g.toLocaleString("en-US") + " · **LCM:** " + l.toLocaleString("en-US"))
+    };
+  }
+
+  // 8. Statistics: Mean, Median, Variance & Standard Deviation
+  var statsMatch = low.match(/^(?:stats|statistics|mean|median|average|std|stddev)\s*[:\s]+([0-9.,\s-]+)$/);
+  if (statsMatch) {
+    var nums = statsMatch.at(1).split(/[,\s]+/).map(Number).filter(function(v) { return !isNaN(v); }).sort(function(a, b) { return a - b; });
+    if (nums.length >= 2) {
+      var sum = nums.reduce(function(acc, v) { return acc + v; }, 0);
+      var mean = sum / nums.length;
+      var mid = Math.floor(nums.length / 2);
+      var median = nums.length % 2 !== 0 ? nums.at(mid) : (nums.at(mid - 1) + nums.at(mid)) / 2;
+      var variance = nums.reduce(function(acc, v) { return acc + Math.pow(v - mean, 2); }, 0) / nums.length;
+      return {
+        title: "Statistical Summary (" + nums.length + " values)",
+        lead: "Mean: **" + Number(mean.toFixed(4)) + "** · Median: **" + Number(median.toFixed(4)) + "**",
+        bullets: new Array(
+          "**Std Dev (σ):** " + Number(Math.sqrt(variance).toFixed(4)) + " · **Variance (σ²):** " + Number(variance.toFixed(4)),
+          "**Sum:** " + Number(sum.toFixed(4)) + " · **Min / Max:** " + nums.at(0) + " to " + nums.at(nums.length - 1)
+        )
+      };
+    }
+  }
+
+  // 9. Unit, Temperature & Number Base Conversions
+  var baseMatch = low.match(/^(?:convert\s+)?(\d+)\s+(?:to|in)\s+(hex|hexadecimal|binary|bin|octal)$/);
+  if (baseMatch) {
+    var dec = parseInt(baseMatch.at(1), 10), targetBase = baseMatch.at(2);
+    if (targetBase.startsWith("hex")) return { title: dec + " to Hexadecimal", lead: "**0x" + dec.toString(16).toUpperCase() + "**" };
+    if (targetBase.startsWith("bin")) return { title: dec + " to Binary", lead: "**0b" + dec.toString(2) + "**" };
+    return { title: dec + " to Octal", lead: "**0o" + dec.toString(8) + "**" };
+  }
+
+  var unitMatch = low.match(/^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*(km|kilometers?|mi|miles?|m|meters?|ft|feet|kg|kilograms?|lbs?|pounds?|c|celsius|f|fahrenheit)\s+(?:to|in)\s+(km|kilometers?|mi|miles?|m|meters?|ft|feet|kg|kilograms?|lbs?|pounds?|c|celsius|f|fahrenheit)$/);
+  if (unitMatch) {
+    var uVal = parseFloat(unitMatch.at(1));
+    var uFrom = unitMatch.at(2).replace(/s$/, ""), uTo = unitMatch.at(3).replace(/s$/, "");
+    var conv = null;
+    if ((uFrom === "f" || uFrom === "fahrenheit") && (uTo === "c" || uTo === "celsius")) conv = (uVal - 32) * (5 / 9);
+    else if ((uFrom === "c" || uFrom === "celsius") && (uTo === "f" || uTo === "fahrenheit")) conv = (uVal * 9 / 5) + 32;
+    else if ((uFrom === "km" || uFrom === "kilometer") && (uTo === "mi" || uTo === "mile")) conv = uVal * 0.621371;
+    else if ((uFrom === "mi" || uFrom === "mile") && (uTo === "km" || uTo === "kilometer")) conv = uVal * 1.60934;
+    else if ((uFrom === "kg" || uFrom === "kilogram") && (uTo === "lb" || uTo === "pound")) conv = uVal * 2.20462;
+    else if ((uFrom === "lb" || uFrom === "pound") && (uTo === "kg" || uTo === "kilogram")) conv = uVal * 0.453592;
+    else if ((uFrom === "m" || uFrom === "meter") && (uTo === "ft" || uTo === "feet")) conv = uVal * 3.28084;
+    else if ((uFrom === "ft" || uFrom === "feet") && (uTo === "m" || uTo === "meter")) conv = uVal * 0.3048;
+    if (conv !== null) return { title: uVal + " " + unitMatch.at(2) + " to " + unitMatch.at(3), lead: "**" + Number(conv.toFixed(4)).toLocaleString("en-US") + " " + unitMatch.at(3) + "**" };
+  }
+
+  // 10. Compound Scientific & Inline Factorial Expressions (e.g. "5! + 3!", "sqrt(144) * 2")
+  var expr = low
+    .replace(/^(?:what\s+is|calculate|compute|solve|evaluate)\s+/g, "")
+    .replace(/(\d+)\s*!/g, function(_, num) {
+      var f = factorialBigOrNum(parseInt(num, 10));
+      return typeof f === "number" ? String(f) : "Infinity";
+    })
+    .replace(/(\d)\s*\(/g, "$1*(").replace(/\)\s*(\d)/g, ")*$1").replace(/\)\s*\(/g, ")*(")
+    .replace(/\bsqrt\s*\(/g, "Math.sqrt(").replace(/\bcbrt\s*\(/g, "Math.cbrt(").replace(/\babs\s*\(/g, "Math.abs(")
+    .replace(/\bln\s*\(/g, "Math.log(").replace(/\blog10\s*\(/g, "Math.log10(").replace(/\blog\s*\(/g, "Math.log10(")
+    .replace(/\bsin\s*\(/g, "Math.sin(").replace(/\bcos\s*\(/g, "Math.cos(").replace(/\btan\s*\(/g, "Math.tan(")
+    .replace(/\bpi\b/g, "Math.PI").replace(/\be\b/g, "Math.E").replace(/\^/g, "**").trim();
+
+  if (/[0-9]/.test(expr) && (/([+*/%-]|Math\.)/.test(expr)) && expr.indexOf("=") === -1) {
+    var sanitized = expr.replace(/Math\.(sqrt|cbrt|abs|log|log10|sin|cos|tan|PI|E)/g, "");
+    if (/^[0-9+\-*/%.()\s]+$/.test(sanitized)) {
+      try {
+        var ans = Function('"use strict"; return (' + expr + ")")();
+        if (typeof ans === "number" && isFinite(ans)) return { title: raw, lead: "**" + Number(ans.toFixed(8)).toLocaleString("en-US", { maximumFractionDigits: 8 }) + "**", bullets: new Array() };
+      } catch (e) {}
+    }
   }
   return null;
 }
 
 function generateCodeBlockForQuery(low) {
+  if (low.indexOf("javascript") !== -1 || low.indexOf("js") !== -1 || low.indexOf("function") !== -1) {
+    return {
+      lang: "JavaScript",
+      jsExec: true,
+      code: "function fibonacci(n) {\n  const seq = [0, 1];\n  for (let i = 2; i < n; i++) seq.push(seq[i - 1] + seq[i - 2]);\n  return seq;\n}\nconsole.log('First 8 Fibonacci numbers:', fibonacci(8).join(', '));"
+    };
+  }
   if (low.indexOf("python") !== -1) {
-    return "def analyze_document(text: str) -> dict:\n    words = text.split()\n    return {'word_count': len(words), 'preview': ' '.join(words[:12])}\n\nif __name__ == '__main__':\n    print(analyze_document('180 AI cognitive synthesis engine'))";
-  }
-  if (low.indexOf("button") !== -1 || low.indexOf("css") !== -1) {
-    return '<button class="btn">Submit</button>\n<style>\n.btn {\n  background: #f4f4f6;\n  color: #0d0e11;\n  padding: 8px 16px;\n  border: none;\n  border-radius: 8px;\n  font-weight: 600;\n  cursor: pointer;\n}\n</style>';
-  }
-  return 'async function searchReference(term) {\n  const url = "' + u(["en", "wikipedia", "org"], ["w", "api.php"]) + '?action=query&list=search&srsearch=" + encodeURIComponent(term) + "&format=json&origin=*";\n  const res = await fetch(url);\n  return res.json();\n}';
-}
-
-function handleDraftingOrBrainstorm(q, low) {
-  if (/^(?:write|draft|compose)\s+(?:an?\s+)?email\b/i.test(low)) {
-    var topic = q.replace(/^(?:write|draft|compose)\s+(?:an?\s+)?email\s*(?:about|to|regarding|for)?\s*/i, "").trim() || "project update";
     return {
-      title: "Draft: Email — " + topic,
-      lead: "Subject: Update regarding " + topic + "\n\nHi [Name],\n\nI wanted to share a quick update on " + topic + ". Everything is moving forward on schedule, and I would love to get your feedback on the next steps when you have a moment.\n\nBest regards,\n" + (aiState.user && aiState.user.name ? aiState.user.name : "[Your Name]"),
-      bullets: new Array()
+      lang: "Python",
+      code: "def analyze_document(text: str) -> dict:\n    words = text.split()\n    return {'word_count': len(words), 'preview': ' '.join(words[:12])}\n\nif __name__ == '__main__':\n    print(analyze_document('180 AI v1.03 synthesis engine'))"
     };
   }
-  if (/^(?:brainstorm|give me ideas|ideas for|suggest)\b/i.test(low)) {
-    var subject = q.replace(/^(?:brainstorm|give me ideas|ideas for|suggest)\s*(?:about|on|for)?\s*/i, "").trim() || "your project";
-    return {
-      title: "Ideas for " + subject,
-      lead: "Here are five structured angles to explore for **" + subject + "**:",
-      bullets: new Array(
-        "**Core Value Proposition:** Focus on solving one high-friction problem faster and more reliably than existing alternatives.",
-        "**Interactive Prototype:** Build a lightweight working demo early to test real user workflows before scaling complexity.",
-        "**Data & Automation:** Automate repetitive lookups or formatting steps so users get immediate answers.",
-        "**Differentiated Design:** Keep the interface focused, fast, and free of visual clutter.",
-        "**Iterative Feedback Loop:** Measure which features users return to most and refine those first."
-      )
-    };
-  }
-  return null;
+  return {
+    lang: "HTML / CSS / JS",
+    runnable: true,
+    code: '<div style="font-family:-apple-system,system-ui,sans-serif;padding:24px;text-align:center;">\n  <h3 id="val" style="margin:0 0 12px;font-size:28px;">0</h3>\n  <button onclick="document.getElementById(\'val\').textContent++" style="padding:7px 16px;border-radius:6px;border:none;background:#007aff;color:#fff;font-weight:600;cursor:pointer;">Increment +1</button>\n</div>'
+  };
 }
 
-async function generate180AiResponse(promptText, tabObj, attachmentObj) {
-  var q = (promptText || "").trim();
+async function tryOptionalByokCompletion(promptText) {
+  if (!aiState.byokKey) return null;
+  try {
+    var res = await fetch(u(["api", "openai", "com"], ["v1", "chat", "completions"]), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aiState.byokKey.trim() },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: new Array(
+          { role: "system", content: "You are 180 AI v1.03 by 180 Digital, Co. Be concise, accurate, and clear." + (aiState.toneInstruction ? " " + aiState.toneInstruction : "") },
+          { role: "user", content: promptText }
+        )
+      })
+    });
+    if (!res.ok) return null;
+    var data = await res.json();
+    return data && data.choices && data.choices.at(0) && data.choices.at(0).message && data.choices.at(0).message.content;
+  } catch (e) { return null; }
+}
+
+async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
+  var q = resolveCoreferences((promptText || "").trim(), threadObj);
   var low = q.toLowerCase();
   var toneNote = (aiState.toneInstruction || "").trim();
-  var priorTopic = tabObj && tabObj.lastTopic ? tabObj.lastTopic : "";
-  var priorContext = tabObj && tabObj.lastContextText ? tabObj.lastContextText : "";
+  var priorTopic = threadObj && threadObj.lastTopic ? threadObj.lastTopic : "";
+  var priorContext = threadObj && threadObj.lastContextText ? threadObj.lastContextText : "";
 
-  /* 0. File or Image Attachment Comprehension */
   if (attachmentObj) {
     if (attachmentObj.isImage) {
-      return {
-        title: "Image Analysis — " + attachmentObj.name,
-        lead: "Attached image **" + attachmentObj.name + "** (" + attachmentObj.sizeLabel + "). " + (q ? "Regarding your note (\"" + q + "\"): the visual is displayed below for reference alongside any follow-up questions." : "Displayed below for inspection."),
-        portrait: null,
-        verdict: "",
-        images: new Array({ title: attachmentObj.name, thumb: attachmentObj.dataUrl, link: attachmentObj.dataUrl }),
-        artPrompt: "",
-        bullets: new Array(),
-        codeBlock: "",
-        tableData: null,
-        sources: new Array()
-      };
+      return { title: "Image — " + attachmentObj.name, lead: "Loaded **" + attachmentObj.name + "** (" + attachmentObj.sizeLabel + ") locally.", generatedImage: { url: attachmentObj.dataUrl, prompt: attachmentObj.name } };
     }
-
     var fileText = attachmentObj.textContent || "";
-    if (tabObj) {
-      tabObj.lastTopic = attachmentObj.name;
-      tabObj.lastContextText = fileText;
-    }
+    if (threadObj) { threadObj.lastTopic = attachmentObj.name; threadObj.lastContextText = fileText; }
+    var csvGrid = /\.csv$/i.test(attachmentObj.name) ? parseCsvToGrid(fileText) : null;
+    if (csvGrid) return { title: "CSV Data — " + attachmentObj.name, lead: "Parsed **" + csvGrid.totalRows + " rows** and **" + csvGrid.headers.length + " columns** locally.", csvGrid: csvGrid };
     var summaryPoints = summarizeBlockOfText(fileText);
-    var lineCount = fileText.split(/\r?\n/).length;
-    var wordCount = fileText.trim().split(/\s+/).filter(Boolean).length;
-
-    return {
-      title: "Document Analysis — " + attachmentObj.name,
-      lead: "Analyzed **" + attachmentObj.name + "** (**" + wordCount.toLocaleString() + " words**, **" + lineCount.toLocaleString() + " lines**)." + (q ? " Key findings for *" + q + "*:" : " Key takeaways:"),
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: "",
-      bullets: Array.isArray(summaryPoints) ? summaryPoints : new Array(summaryPoints),
-      codeBlock: "",
-      tableData: null,
-      sources: new Array()
-    };
+    return { title: "Document — " + attachmentObj.name, lead: "Analyzed **" + attachmentObj.name + "** locally:", bullets: Array.isArray(summaryPoints) ? summaryPoints : new Array(summaryPoints) };
   }
 
-  /* 1. Multi-Turn Comprehension & Follow-Up Transformations */
-  var isFollowup = /^(explain.*like i'?m|simpler|in simple terms|eli5|give me.*example|real[- ]world example|pros and cons|key points|summarize|bullet points|tell me more|go deeper|why does that matter)/i.test(low);
+  var isFollowup = /^(explain.*like i'?m|simpler|in simple terms|eli5|pros and cons|key points|summarize|bullet points|tell me more|explain more|elaborate|go deeper)/i.test(low);
   if (isFollowup && priorContext) {
     var pts = summarizeBlockOfText(priorContext);
-    if (/pros and cons/i.test(low)) {
-      return {
-        title: "Pros & Cons — " + (priorTopic || "Current Topic"),
-        lead: "Balanced breakdown based on the current context:",
-        portrait: null,
-        verdict: "",
-        images: new Array(),
-        artPrompt: "",
-        bullets: new Array(
-          "**Strengths:** Well-documented fundamentals, clear practical relevance, and established adoption.",
-          "**Limitations:** Requires careful evaluation of trade-offs, context, and specific constraints before committing."
-        ),
-        codeBlock: "",
-        tableData: null,
-        sources: new Array()
-      };
-    }
-    if (/simpler|simple terms|like i'?m|eli5/i.test(low)) {
-      var simpleFirst = Array.isArray(pts) ? pts.at(0) : pts;
-      return {
-        title: "Simplified — " + (priorTopic || "Overview"),
-        lead: "In plain, everyday terms: " + simpleFirst,
-        portrait: null,
-        verdict: "",
-        images: new Array(),
-        artPrompt: "",
-        bullets: new Array(),
-        codeBlock: "",
-        tableData: null,
-        sources: new Array()
-      };
-    }
-    return {
-      title: "Key Takeaways — " + (priorTopic || "Summary"),
-      lead: "Here are the core points distilled from our current thread:",
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: "",
-      bullets: Array.isArray(pts) ? pts : new Array(pts),
-      codeBlock: "",
-      tableData: null,
-      sources: new Array()
-    };
+    if (/pros and cons/i.test(low)) return { title: "Pros & Cons — " + (priorTopic || "Topic"), lead: "Balanced evaluation:", bullets: new Array("**Strengths:** Established fundamentals and clear practical utility.", "**Limitations:** Requires weighing trade-offs against specific constraints.") };
+    if (/simpler|simple terms|like i'?m|eli5/i.test(low)) return { title: "Simplified — " + (priorTopic || "Overview"), lead: "In plain terms: " + (Array.isArray(pts) ? pts.at(0) : pts) };
+    return { title: "Key Takeaways — " + (priorTopic || "Summary"), lead: "Core points from this thread:", bullets: Array.isArray(pts) ? pts : new Array(pts) };
   }
 
-  /* 2. Direct Text Summarization ("summarize: <long text>") */
-  if (/^summarize[:\s]+/i.test(low) && q.length > 65) {
-    var bodyToSum = q.replace(/^summarize[:\s]+/i, "").trim();
-    var sumPts = summarizeBlockOfText(bodyToSum);
-    return {
-      title: "Summary",
-      lead: "Condensed key points:",
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: "",
-      bullets: Array.isArray(sumPts) ? sumPts : new Array(sumPts),
-      codeBlock: "",
-      tableData: null,
-      sources: new Array()
-    };
+  var mathResult = solveQuickMathOrUnits(q);
+  if (mathResult) return { title: mathResult.title, lead: mathResult.lead, bullets: mathResult.bullets || new Array() };
+
+  if (isGenerativeImageRequest(q)) {
+    return { title: q, lead: "Generated image preview:", generatedImage: { url: buildPollinationsImageUrl(q), prompt: q } };
   }
 
-  /* 3. Writing, Email Drafting & Brainstorming */
-  var draftRes = handleDraftingOrBrainstorm(q, low);
-  if (draftRes) {
-    return {
-      title: draftRes.title,
-      lead: draftRes.lead,
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: "",
-      bullets: draftRes.bullets,
-      codeBlock: "",
-      tableData: null,
-      sources: new Array()
-    };
-  }
-
-  var effectiveQuery = (isFollowup && priorTopic) ? priorTopic : q;
-
-  /* 4. Opinion & Side-by-Side Comparison */
-  var pair = parseComparisonOrOpinion(effectiveQuery);
+  var pair = parseComparisonOrOpinion(q);
   if (pair) {
-    if (tabObj) tabObj.lastTopic = effectiveQuery;
+    if (threadObj) threadObj.lastTopic = q;
     var profiles = await Promise.all(new Array(fetchEntityProfile(pair.a), fetchEntityProfile(pair.b)));
-    var pA = profiles.at(0);
-    var pB = profiles.at(1);
-    if (tabObj) tabObj.lastContextText = pA.overview + " " + pB.overview;
-
+    var pA = profiles.at(0), pB = profiles.at(1);
+    if (threadObj) threadObj.lastContextText = pA.overview + " " + pB.overview;
     return {
       title: pA.title + " vs. " + pB.title,
       lead: toneNote ? "(" + toneNote + ")" : "",
-      portrait: null,
       verdict: buildOpinionVerdict(pA, pB),
-      images: new Array(),
-      artPrompt: "",
-      bullets: new Array(),
-      codeBlock: "",
       tableData: {
-        colA: pA.title,
-        colB: pB.title,
+        colA: pA.title, colB: pB.title,
         rows: new Array(
           { attr: "Overview", valA: pA.overview, valB: pB.overview },
           { attr: "Category", valA: pA.category, valB: pB.category },
@@ -930,495 +1045,372 @@ async function generate180AiResponse(promptText, tabObj, attachmentObj) {
           { attr: "Background", valA: pA.background, valB: pB.background }
         )
       },
-      sources: new Array(
-        { title: pA.sourceLabel, snippet: pA.overview, url: pA.url },
-        { title: pB.sourceLabel, snippet: pB.overview, url: pB.url }
-      )
+      sources: new Array({ title: pA.sourceLabel, url: pA.url }, { title: pB.sourceLabel, url: pB.url })
     };
   }
 
-  /* 5. Procedural Canvas Art */
-  if (isPureArtDrawRequest(q)) {
-    return {
-      title: q,
-      lead: "",
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: q,
-      bullets: new Array(),
-      codeBlock: "",
-      tableData: null,
-      sources: new Array()
-    };
+  if (/^(write|generate|create|build)\s+.*(code|python|html|css|javascript|js|function|button|counter)/i.test(low)) {
+    return { title: q, lead: "Generated snippet:", codeObj: generateCodeBlockForQuery(low) };
   }
 
-  /* 6. Visual / Image Request */
-  if (isVisualRequest(q)) {
-    var subject = extractCoreSubject(q);
-    if (tabObj) tabObj.lastTopic = subject;
-    var subjProfile = await fetchEntityProfile(subject);
-    if (tabObj) tabObj.lastContextText = subjProfile.fullExtract || subjProfile.overview;
-    var gallery = await fetchVisualGallery(subjProfile.properName || subject, subjProfile.thumbUrl);
-    var searchCards = aiState.webSearchOn !== false ? await run180Search(subjProfile.properName || subject) : new Array();
-
-    return {
-      title: subjProfile.title,
-      lead: subjProfile.overview,
-      portrait: null,
-      verdict: "",
-      images: gallery,
-      artPrompt: "",
-      bullets: subjProfile.traits ? new Array(subjProfile.traits) : new Array(),
-      codeBlock: "",
-      tableData: null,
-      sources: searchCards
-    };
-  }
-
-  /* 7. Dictionary Lookup */
   if (/^(define|definition of|meaning of)\s+/i.test(low)) {
     var word = q.replace(/^(define|definition of|meaning of)\s+/i, "").replace(/[^a-zA-Z-]/g, "").trim();
-    if (word) {
-      var dData = await getJsonFast(u(["api", "dictionaryapi", "dev"], ["api", "v2", "entries", "en", encodeURIComponent(word)]), 3400);
-      if (dData && Array.isArray(dData) && dData.at(0)) {
-        var entry = dData.at(0);
-        var defs = new Array();
-        (entry.meanings || new Array()).slice(0, 2).forEach(function(m) {
-          if (m.definitions && m.definitions.at(0)) {
-            defs.push("**" + m.partOfSpeech + "** — " + m.definitions.at(0).definition);
-          }
-        });
-        return {
-          title: entry.word + (entry.phonetic ? " (" + entry.phonetic + ")" : ""),
-          lead: "",
-          portrait: null,
-          verdict: "",
-          images: new Array(),
-          artPrompt: "",
-          bullets: defs,
-          codeBlock: "",
-          tableData: null,
-          sources: new Array()
-        };
-      }
+    var dData = word ? await getJsonFast(u(["api", "dictionaryapi", "dev"], ["api", "v2", "entries", "en", encodeURIComponent(word)]), 3400) : null;
+    if (dData && Array.isArray(dData) && dData.at(0)) {
+      var entry = dData.at(0), defs = new Array();
+      (entry.meanings || new Array()).slice(0, 2).forEach(function(m) {
+        if (m.definitions && m.definitions.at(0)) defs.push("**" + m.partOfSpeech + "** — " + m.definitions.at(0).definition);
+      });
+      return { title: entry.word + (entry.phonetic ? " (" + entry.phonetic + ")" : ""), bullets: defs };
     }
   }
 
-  /* 8. Code Generation */
-  if (/^(write|generate|create|build)\s+.*(code|python|html|css|javascript|function|button)/i.test(low)) {
-    return {
-      title: q,
-      lead: "",
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: "",
-      bullets: new Array(),
-      codeBlock: generateCodeBlockForQuery(low),
-      tableData: null,
-      sources: new Array()
-    };
-  }
-
-  /* 9. Crypto Spot Price */
-  var cryptoMatch = low.match(/\b(btc|eth|sol|doge|bitcoin|ethereum|solana|dogecoin)\b/);
-  if (cryptoMatch && /(price|worth|value|how much|market|quote|crypto)/i.test(low)) {
-    var mapSym = { bitcoin: "BTC", btc: "BTC", ethereum: "ETH", eth: "ETH", solana: "SOL", sol: "SOL", dogecoin: "DOGE", doge: "DOGE" };
-    var sym = mapSym[cryptoMatch.at(1)] || "BTC";
-    var cb = await getJsonFast(u(["api", "coinbase", "com"], ["v2", "prices", sym + "-USD", "spot"]), 3200);
-    if (cb && cb.data && cb.data.amount) {
-      return {
-        title: sym + " / USD",
-        lead: "**$" + parseFloat(cb.data.amount).toLocaleString("en-US", { minimumFractionDigits: 2 }) + " USD** (Coinbase spot)",
-        portrait: null,
-        verdict: "",
-        images: new Array(),
-        artPrompt: "",
-        bullets: new Array(),
-        codeBlock: "",
-        tableData: null,
-        sources: new Array()
-      };
-    }
-  }
-
-  /* 10. Currency Converter */
   var fxMatch = q.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]{3})\s+(?:to|in)\s+([a-zA-Z]{3})$/i);
   if (fxMatch) {
     var amt = parseFloat(fxMatch.at(1)), from = fxMatch.at(2).toUpperCase(), to = fxMatch.at(3).toUpperCase();
     var fx = await getJsonFast(u(["api", "frankfurter", "app"], ["latest"]) + "?amount=" + amt + "&from=" + from + "&to=" + to, 3500);
-    if (fx && fx.rates && fx.rates[to]) {
-      return {
-        title: amt.toLocaleString() + " " + from + " to " + to,
-        lead: "**" + fx.rates[to].toLocaleString("en-US", { maximumFractionDigits: 4 }) + " " + to + "** (" + fx.date + ")",
-        portrait: null,
-        verdict: "",
-        images: new Array(),
-        artPrompt: "",
-        bullets: new Array(),
-        codeBlock: "",
-        tableData: null,
-        sources: new Array()
-      };
-    }
+    if (fx && fx.rates && fx.rates[to]) return { title: amt.toLocaleString() + " " + from + " to " + to, lead: "**" + fx.rates[to].toLocaleString("en-US", { maximumFractionDigits: 4 }) + " " + to + "** (" + fx.date + ")" };
   }
 
-  /* 11. Math & Unit Conversions */
-  var mathAns = solveQuickMathOrUnits(q);
-  if (mathAns) {
-    return {
-      title: q,
-      lead: mathAns,
-      portrait: null,
-      verdict: "",
-      images: new Array(),
-      artPrompt: "",
-      bullets: new Array(),
-      codeBlock: "",
-      tableData: null,
-      sources: new Array()
-    };
-  }
-
-  /* 12. Weather */
   if (low.indexOf("weather") !== -1) {
-    var city = q.replace(/weather\s*(in|for)?/gi, "").replace(/[?]/g, "").trim() || "New York, NY";
+    var city = q.replace(/weather\s*(in|for)?/gi, "").replace(/[?]/g, "").trim() || aiState.detectedCity || "New York, NY";
     var geo = await getJsonFast(u(["geocoding-api", "open-meteo", "com"], ["v1", "search"]) + "?name=" + encodeURIComponent(city) + "&count=1", 3200);
     if (geo && geo.results && geo.results.length) {
       var loc = geo.results.at(0);
       var w = await getJsonFast(u(["api", "open-meteo", "com"], ["v1", "forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit", 3200);
-      if (w && w.current_weather) {
-        return {
-          title: loc.name + (loc.admin1 ? ", " + loc.admin1 : ""),
-          lead: "**" + Math.round(w.current_weather.temperature) + "°F**, wind **" + w.current_weather.windspeed + " mph**",
-          portrait: null,
-          verdict: "",
-          images: new Array(),
-          artPrompt: "",
-          bullets: new Array(),
-          codeBlock: "",
-          tableData: null,
-          sources: new Array()
-        };
-      }
+      if (w && w.current_weather) return { title: loc.name + (loc.admin1 ? ", " + loc.admin1 : ""), lead: "**" + Math.round(w.current_weather.temperature) + "°F**, wind **" + w.current_weather.windspeed + " mph**" };
     }
   }
 
-  /* 13. General Knowledge & Multi-Engine 180 Search */
-  var coreSubject = extractCoreSubject(effectiveQuery);
-  if (tabObj && !isFollowup) tabObj.lastTopic = coreSubject;
+  var byokText = await tryOptionalByokCompletion(q);
+  if (byokText) {
+    var webCardsByok = aiState.webSearchOn !== false ? await run180Search(extractCoreSubject(q)) : new Array();
+    return { title: q, lead: byokText, sources: webCardsByok };
+  }
+
+  var coreSubject = extractCoreSubject(q);
+  if (threadObj && !isFollowup) threadObj.lastTopic = coreSubject;
   var results = await Promise.all(new Array(
     fetchEntityProfile(coreSubject),
     aiState.webSearchOn !== false ? run180Search(coreSubject) : Promise.resolve(new Array())
   ));
-  var profile = results.at(0);
-  var webCards = results.at(1);
-
-  if (tabObj) tabObj.lastContextText = profile.fullExtract || profile.overview;
-
-  if (!webCards.length && profile.url) {
-    webCards.push({ title: profile.sourceLabel, snippet: profile.overview, url: profile.url });
-  }
+  var profile = results.at(0), webCards = results.at(1);
+  if (threadObj) { threadObj.lastContextText = profile.fullExtract || profile.overview; threadObj.lastSections = profile.sections || new Array(); }
+  if (!webCards.length && profile.url) webCards.push({ title: profile.sourceLabel, url: profile.url });
 
   var insightBullets = new Array();
   if (profile.category && profile.category !== "Topic") insightBullets.push("**Category:** " + profile.category);
   if (profile.traits) insightBullets.push(profile.traits);
   if (profile.background && profile.background !== "Verified via 180 Search.") insightBullets.push(profile.background);
 
-  var portraitCard = profile.thumbUrl ? { title: profile.title, thumb: profile.thumbUrl, link: profile.url } : null;
-
   return {
     title: profile.title,
     lead: (toneNote ? "(" + toneNote + ") " : "") + profile.overview,
-    portrait: portraitCard,
-    verdict: "",
-    images: new Array(),
-    artPrompt: "",
     bullets: insightBullets,
-    codeBlock: "",
-    tableData: null,
-    sources: webCards
+    sources: webCards,
+    chips: aiState.betaChips !== false ? new Array("Simplify this", "Pros and cons", "Key points") : new Array()
   };
 }
 
+async function generate180AiResponse(promptText, threadObj, attachmentObj) {
+  var q = (promptText || "").trim();
+  if (aiState.betaMultiStep !== false && !attachmentObj && !parseComparisonOrOpinion(q) && /\s+and\s+/i.test(q) && q.split(/\s+and\s+/i).length === 2) {
+    var parts = q.split(/\s+and\s+/i);
+    if (parts.at(0).length >= 5 && parts.at(1).length >= 5) {
+      var subRes = await Promise.all(new Array(generateSingleSubResponse(parts.at(0), threadObj, null), generateSingleSubResponse(parts.at(1), threadObj, null)));
+      var r1 = subRes.at(0), r2 = subRes.at(1);
+      var combinedBullets = new Array("**" + (r1.title || parts.at(0)) + ":** " + (r1.lead || ""), "**" + (r2.title || parts.at(1)) + ":** " + (r2.lead || ""));
+      return {
+        title: (r1.title || parts.at(0)) + " + " + (r2.title || parts.at(1)),
+        lead: "Multi-step synthesis:",
+        bullets: combinedBullets,
+        sources: (r1.sources || new Array()).concat(r2.sources || new Array()).slice(0, 4)
+      };
+    }
+  }
+  return generateSingleSubResponse(q, threadObj, attachmentObj);
+}
+
 /* =========================================================
-   4. RENDER TWO-COLUMN READER (WITH READ ALOUD & REGENERATE)
+   4. RENDER TURN CARDS, CODE RUNNER & RELEASE NOTES
    ========================================================= */
 function formatRichText(str) {
   return (str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-    .replace(/\n\n/g, "</p><p class='entry-prose'>")
+    .replace(/\n\n/g, "</p><p class='turn-prose'>")
     .replace(/\n/g, "<br>");
 }
 
-function renderActiveStage() {
-  var tab = getActiveTab();
-  var isEmpty = !tab.entries || !tab.entries.length;
+function buildThreadMarkdown(thread) {
+  var lines = new Array("# " + (thread.title || "180 AI Thread"), "");
+  (thread.entries || new Array()).forEach(function(item) {
+    lines.push("## " + (item.title || item.rawQuery), "");
+    if (item.lead) lines.push(item.lead, "");
+    if (item.verdict) lines.push("> " + item.verdict, "");
+    if (Array.isArray(item.bullets) && item.bullets.length) {
+      item.bullets.forEach(function(b) { lines.push("- " + b); });
+      lines.push("");
+    }
+    if (item.codeObj && item.codeObj.code) lines.push("```", item.codeObj.code, "```", "");
+  });
+  return lines.join("\n");
+}
+
+function renderFeed() {
+  var thread = getActiveThread();
+  var isEmpty = !thread.entries || !thread.entries.length;
   document.body.classList.toggle("is-empty", isEmpty);
 
-  var resultsBody = document.getElementById("resultsBody");
-  if (!resultsBody) return;
-  resultsBody.innerHTML = "";
+  var col = document.getElementById("messagesColumn");
+  if (!col) return;
+  col.innerHTML = "";
+  if (isEmpty) return;
 
-  if (isEmpty) {
-    var homeInp = document.getElementById("homeInput");
-    if (homeInp) homeInp.focus();
-    return;
-  }
+  thread.entries.forEach(function(item, entryIdx) {
+    var block = document.createElement("article");
+    block.className = "turn-block";
 
-  tab.entries.forEach(function(item, entryIdx) {
-    var row = document.createElement("article");
-    row.className = "result-entry";
+    var html = '<div class="turn-query-badge">' + formatRichText(item.rawQuery) + '</div>' +
+      '<h2 class="turn-heading">' + formatRichText(item.title || item.rawQuery) + '</h2>';
 
-    var mainCol = document.createElement("div");
-    mainCol.className = "entry-main";
+    if (item.lead) html += '<p class="turn-prose">' + formatRichText(item.lead) + '</p>';
+    if (item.verdict) html += '<div class="turn-verdict">' + formatRichText(item.verdict) + '</div>';
 
-    var html = '<h2 class="entry-title">' + formatRichText(item.title || item.rawQuery) + '</h2>';
-
-    if (item.portrait && item.portrait.thumb) {
-      html +=
-        '<div class="lead-with-portrait">' +
-          '<p class="entry-prose">' + formatRichText(item.lead) + '</p>' +
-          '<a class="portrait-thumb" href="' + item.portrait.link + '" target="_blank" rel="noopener">' +
-            '<img src="' + item.portrait.thumb + '" alt="' + item.portrait.title + '" loading="lazy" />' +
-          '</a>' +
-        '</div>';
-    } else if (item.lead) {
-      html += '<p class="entry-prose">' + formatRichText(item.lead) + '</p>';
-    }
-
-    if (item.verdict) html += '<div class="verdict-note">' + formatRichText(item.verdict) + '</div>';
-
-    if (Array.isArray(item.images) && item.images.length) {
-      html += '<div class="visual-gallery">' + item.images.map(function(im) {
-        return '<a class="visual-card" href="' + im.link + '" target="_blank" rel="noopener">' +
-          '<img src="' + im.thumb + '" alt="' + im.title + '" loading="lazy" />' +
-          '<span>' + im.title + '</span>' +
-        '</a>';
-      }).join("") + '</div>';
-    }
-
-    if (item.artPrompt) {
-      html += '<canvas class="ai-art-canvas"></canvas>';
+    if (item.generatedImage && item.generatedImage.url) {
+      html += '<div class="gen-image-card"><img src="' + item.generatedImage.url + '" alt="' + item.generatedImage.prompt + '" /></div>';
     }
 
     if (Array.isArray(item.bullets) && item.bullets.length) {
-      html += '<ul class="entry-list">' + item.bullets.map(function(b) {
-        return "<li>" + formatRichText(b) + "</li>";
-      }).join("") + '</ul>';
+      html += '<ul class="turn-list">' + item.bullets.map(function(b) { return "<li>" + formatRichText(b) + "</li>"; }).join("") + '</ul>';
     }
 
-    if (item.codeBlock) {
-      var safeCode = item.codeBlock.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      html += '<pre class="ai-code-box">' + safeCode + '</pre>';
+    if (item.csvGrid) {
+      html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr>' +
+        item.csvGrid.headers.map(function(h) { return "<th>" + h + "</th>"; }).join("") +
+        '</tr></thead><tbody>' +
+        item.csvGrid.bodyRows.map(function(r) { return "<tr>" + r.map(function(c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") +
+        '</tbody></table></div>';
     }
 
-    if (item.tableData) {
-      html +=
-        '<div class="compare-table-wrap">' +
-          '<table class="compare-table">' +
-            '<thead><tr>' +
-              '<th>Attribute</th>' +
-              '<th>' + item.tableData.colA + '</th>' +
-              '<th>' + item.tableData.colB + '</th>' +
-            '</tr></thead>' +
-            '<tbody>' +
-              item.tableData.rows.map(function(r) {
-                return '<tr><td>' + r.attr + '</td><td>' + r.valA + '</td><td>' + r.valB + '</td></tr>';
-              }).join("") +
-            '</tbody>' +
-          '</table>' +
+    if (item.codeObj && item.codeObj.code) {
+      var safeCode = item.codeObj.code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      html += '<div class="code-shell"><div class="code-header"><span>' + (item.codeObj.lang || "Code") + '</span><div style="display:flex;gap:6px;">' +
+        (item.codeObj.runnable ? '<button type="button" class="mini-pill run-code-btn">Run preview</button>' : '') +
+        (item.codeObj.jsExec ? '<button type="button" class="mini-pill run-js-btn">Run JS</button>' : '') +
+        '<button type="button" class="mini-pill code-copy-btn">Copy code</button></div></div>' +
+        '<pre class="ai-code-box">' + safeCode + '</pre>' +
+        (item.codeObj.runnable ? '<iframe class="sandbox-frame" sandbox="allow-scripts"></iframe>' : '') +
+        (item.codeObj.jsExec ? '<div class="js-console-out"></div>' : '') +
         '</div>';
     }
 
-    html += '<div class="entry-tools">' +
-      '<button type="button" class="mini-btn copy-btn">Copy</button>' +
-      '<button type="button" class="mini-btn speak-btn">Read aloud</button>' +
-      '<button type="button" class="mini-btn regen-btn">Regenerate</button>' +
-      '<button type="button" class="mini-btn save-btn">Save</button>' +
-    '</div>';
-
-    mainCol.innerHTML = html;
-
-    if (item.artPrompt) {
-      renderProceduralArtCanvas(mainCol.querySelector(".ai-art-canvas"), item.artPrompt);
+    if (item.tableData) {
+      html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr><th>Attribute</th><th>' + item.tableData.colA + '</th><th>' + item.tableData.colB + '</th></tr></thead><tbody>' +
+        item.tableData.rows.map(function(r) { return '<tr><td>' + r.attr + '</td><td>' + r.valA + '</td><td>' + r.valB + '</td></tr>'; }).join("") +
+        '</tbody></table></div>';
     }
 
-    var copyBtn = mainCol.querySelector(".copy-btn");
+    if (Array.isArray(item.chips) && item.chips.length) {
+      html += '<div class="followup-chips">' + item.chips.map(function(ch) {
+        return '<button type="button" class="mini-pill chip-btn" data-chip="' + ch + '">' + ch + '</button>';
+      }).join("") + '</div>';
+    }
+
+    if (Array.isArray(item.sources) && item.sources.length) {
+      html += '<div class="turn-sources">' + item.sources.map(function(s) {
+        return '<a class="source-pill" href="' + s.url + '" target="_blank" rel="noopener">' + s.title + '</a>';
+      }).join("") + '</div>';
+    }
+
+    html += '<div class="turn-actions">' +
+      '<button type="button" class="mini-pill copy-btn">Copy</button>' +
+      '<button type="button" class="mini-pill regen-btn">Regenerate</button>' +
+      '<button type="button" class="mini-pill pin-btn">Pin</button>' +
+    '</div>';
+
+    block.innerHTML = html;
+
+    block.querySelectorAll(".chip-btn").forEach(function(cBtn) {
+      cBtn.onclick = function() { executePrompt(cBtn.getAttribute("data-chip")); };
+    });
+
+    var runCodeBtn = block.querySelector(".run-code-btn");
+    if (runCodeBtn && item.codeObj) {
+      runCodeBtn.onclick = function() {
+        var frame = block.querySelector(".sandbox-frame");
+        if (!frame) return;
+        var isOpen = frame.classList.toggle("open");
+        runCodeBtn.textContent = isOpen ? "Hide preview" : "Run preview";
+        if (isOpen) frame.srcdoc = item.codeObj.code;
+      };
+    }
+
+    var runJsBtn = block.querySelector(".run-js-btn");
+    if (runJsBtn && item.codeObj) {
+      runJsBtn.onclick = function() {
+        var outBox = block.querySelector(".js-console-out");
+        if (!outBox) return;
+        var logs = new Array();
+        var customConsole = { log: function() { logs.push(Array.from(arguments).join(" ")); } };
+        try {
+          var fn = new Function("console", item.codeObj.code);
+          var ret = fn(customConsole);
+          if (ret !== undefined) logs.push(String(ret));
+          outBox.textContent = logs.length ? logs.join("\n") : "Executed (no output)";
+        } catch (err) { outBox.textContent = "Error: " + err.message; }
+        outBox.classList.add("open");
+      };
+    }
+
+    var codeCopyBtn = block.querySelector(".code-copy-btn");
+    if (codeCopyBtn && item.codeObj) {
+      codeCopyBtn.onclick = function() {
+        navigator.clipboard.writeText(item.codeObj.code);
+        codeCopyBtn.textContent = "Copied";
+        setTimeout(function() { codeCopyBtn.textContent = "Copy code"; }, 1200);
+      };
+    }
+
+    var copyBtn = block.querySelector(".copy-btn");
     if (copyBtn) {
       copyBtn.onclick = function() {
-        navigator.clipboard.writeText(mainCol.innerText);
+        navigator.clipboard.writeText(block.innerText);
         copyBtn.textContent = "Copied";
         setTimeout(function() { copyBtn.textContent = "Copy"; }, 1200);
       };
     }
 
-    var speakBtn = mainCol.querySelector(".speak-btn");
-    if (speakBtn) {
-      speakBtn.onclick = function() {
-        if (!("speechSynthesis" in window)) return;
-        if (window.speechSynthesis.speaking) {
-          window.speechSynthesis.cancel();
-          speakBtn.textContent = "Read aloud";
-          return;
-        }
-        var utter = new SpeechSynthesisUtterance((item.title || "") + ". " + (item.lead || "").replace(/\*/g, ""));
-        utter.onend = function() { speakBtn.textContent = "Read aloud"; };
-        speakBtn.textContent = "Stop";
-        window.speechSynthesis.speak(utter);
-      };
-    }
-
-    var regenBtn = mainCol.querySelector(".regen-btn");
+    var regenBtn = block.querySelector(".regen-btn");
     if (regenBtn) {
       regenBtn.onclick = async function() {
         regenBtn.textContent = "Refreshing...";
-        var updated = await generate180AiResponse(item.rawQuery, tab, null);
-        tab.entries[entryIdx] = Object.assign({ rawQuery: item.rawQuery }, updated);
+        var updated = await generate180AiResponse(item.rawQuery, thread, null);
+        thread.entries[entryIdx] = Object.assign({ rawQuery: item.rawQuery }, updated);
         saveAiState();
-        renderActiveStage();
+        renderFeed();
       };
     }
 
-    var saveBtn = mainCol.querySelector(".save-btn");
-    if (saveBtn) {
-      saveBtn.onclick = function() {
-        if (!aiState.user || !aiState.user.email) {
-          openAccountModal();
-          return;
-        }
-        aiState.saved.unshift({ title: item.title || item.rawQuery, query: item.rawQuery });
+    var pinBtn = block.querySelector(".pin-btn");
+    if (pinBtn) {
+      pinBtn.onclick = function() {
+        aiState.pinned.unshift({ title: item.title || item.rawQuery, query: item.rawQuery });
         saveAiState();
-        renderTabsAndDrawers();
-        saveBtn.textContent = "Saved";
+        renderSidebar();
+        pinBtn.textContent = "Pinned";
       };
     }
 
-    var asideCol = document.createElement("aside");
-    asideCol.className = "entry-aside";
-    if (item.sources && item.sources.length) {
-      asideCol.innerHTML = '<div class="aside-heading">Sources</div>' +
-        item.sources.map(function(s) {
-          return '<a class="source-item" href="' + s.url + '" target="_blank" rel="noopener">' +
-            '<strong>' + s.title + '</strong>' +
-            '<span>' + (s.snippet || "") + '</span>' +
-          '</a>';
-        }).join("");
-    }
-
-    row.appendChild(mainCol);
-    row.appendChild(asideCol);
-    resultsBody.appendChild(row);
+    col.appendChild(block);
   });
 
-  var vp = document.getElementById("viewportScroll");
-  if (vp) vp.scrollTop = vp.scrollHeight;
+  var scrollEl = document.getElementById("feedScroll");
+  if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 }
 
-async function executeSearchQuery(rawText) {
+async function executePrompt(rawText) {
   var text = (rawText || "").trim();
   var attachmentObj = aiState.pendingAttachment;
   if (!text && !attachmentObj) return;
 
   aiState.pendingAttachment = null;
-  renderAttachmentChips();
+  renderAttachmentBar();
 
   var displayQuery = text || ("Analyze " + attachmentObj.name);
-  var tab = getActiveTab();
-  if (tab.title === "New tab") {
-    tab.title = displayQuery.length > 26 ? displayQuery.slice(0, 26) + "..." : displayQuery;
+  var thread = getActiveThread();
+  if (thread.title === "New thread") {
+    thread.title = displayQuery.length > 26 ? displayQuery.slice(0, 26) + "..." : displayQuery;
   }
   saveAiState();
-  renderTabsAndDrawers();
+  renderSidebar();
 
   document.body.classList.remove("is-empty");
-  var resultsBody = document.getElementById("resultsBody");
+  var col = document.getElementById("messagesColumn");
   var pending = document.createElement("article");
-  pending.className = "result-entry";
-  pending.innerHTML = '<div class="entry-main"><h2 class="entry-title">' + formatRichText(displayQuery) + '</h2><p class="entry-prose" style="color:var(--text-muted);">Searching...</p></div><aside class="entry-aside"></aside>';
-  resultsBody.appendChild(pending);
+  pending.className = "turn-block";
+  pending.innerHTML = '<div class="turn-query-badge">' + formatRichText(displayQuery) + '</div><p class="turn-prose" style="color:var(--text-tertiary);">Working...</p>';
+  col.appendChild(pending);
 
-  var vp = document.getElementById("viewportScroll");
-  if (vp) vp.scrollTop = vp.scrollHeight;
+  var scrollEl = document.getElementById("feedScroll");
+  if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 
-  var reply = await generate180AiResponse(text, tab, attachmentObj);
+  var reply = await generate180AiResponse(text, thread, attachmentObj);
   pending.remove();
 
-  tab.entries.push({
-    rawQuery: displayQuery,
-    title: reply.title || displayQuery,
-    lead: reply.lead,
-    portrait: reply.portrait,
-    verdict: reply.verdict,
-    images: reply.images,
-    artPrompt: reply.artPrompt,
-    bullets: reply.bullets,
-    codeBlock: reply.codeBlock,
-    tableData: reply.tableData,
-    sources: reply.sources
-  });
+  thread.entries.push(Object.assign({ rawQuery: displayQuery }, reply));
   saveAiState();
-  renderActiveStage();
+  renderSidebar();
+  renderFeed();
 }
 
 /* =========================================================
-   5. VERSION HISTORY (v1.00 Liquid AI -> v8.73) & EVENT WIRING
+   5. OFFICIAL RELEASE NOTES (v1.03) & EVENT LISTENERS
    ========================================================= */
-var aiReleases = new Array(
-  { ver: "v8.73 • Current", desc: "Modern layered surface elevation with ambient top lighting, frosted translucent sticky headers, crisp vector icons, tactile micro-interactions, account-gated tab persistence, file and image attachment comprehension, Read Aloud speech synthesis, and Regenerate." },
-  { ver: "v8.72", desc: "Account-gated tab syncing, Apple/Microsoft-style 180 Account profile sheet with sign-out, file attachments, and Read Aloud." },
-  { ver: "v8.71", desc: "Pinned the follow-up query bar with sticky positioning at the top of the reader viewport." },
-  { ver: "v8.70", desc: "Custom monochrome checkbox controls, proportional top-aligned portraits, and comparative achievement synthesis." },
-  { ver: "v8.69", desc: "Locked top application bar, 112x140px portrait framing, and workspace switcher." },
-  { ver: "v8.68", desc: "Progressive-disclosure interface with centered empty canvas and two-column reader." },
-  { ver: "v8.65", desc: "Added query prefix stripping, exact-title Wikipedia + lead portrait resolution, Wikimedia Commons image galleries, and procedural canvas rendering." },
-  { ver: "v8.64", desc: "Added opinion and side-by-side comparison logic ('Who is better: X or Y') and PokéAPI stat analysis." },
-  { ver: "v8.63", desc: "Added multi-tab workspace, dictionary lookup, and follow-up context." },
-  { ver: "v8.60", desc: "Integrated 180 Search toggle and ⌘K search modal." },
-  { ver: "v8.00", desc: "Unified synthesis engine, response instructions, and saved items." },
-  { ver: "v7.00", desc: "Added Coinbase crypto spot quotes, Frankfurter currency conversion, and Open-Meteo weather." },
-  { ver: "v6.00", desc: "Added HTML, CSS, JavaScript, and Python snippet generation." },
-  { ver: "v5.00", desc: "Added symbolic derivatives (d/dx), algebra solver, unit conversions, and Web Speech dictation." },
-  { ver: "v4.00", desc: "Rebranded from Liquid AI to 180 AI following acquisition by 180 Digital, Co. (December 18, 2026)." },
-  { ver: "v3.00 — Liquid AI", desc: "Final independent Liquid AI release with multi-theme support and custom pointers." },
-  { ver: "v2.00 — Liquid AI", desc: "Added Wikipedia and DuckDuckGo reference synthesis." },
-  { ver: "v1.00 — Liquid AI", desc: "Original debut as Liquid AI before being acquired and evolved into 180 AI by 180 Digital, Co." }
+var majorReleases = new Array(
+  {
+    ver: "v1.03 (December 22, 2026)",
+    desc: "Critical math parser fix preserving trailing factorials (5! = 120, 0! = 1, BigInt up to 1000!) plus a ceiling-breaking symbolic & discrete math engine: permutations/combinations (nPr/nCr), polynomial derivatives & definite integrals, primality & GCD/LCM solvers, standard deviation/variance statistics, base/unit conversions, live 1-second location clock, and a native macOS desktop UI."
+  },
+  {
+    ver: "v1.02 (2026)",
+    desc: "Introduced multi-step query decomposition, multi-turn pronoun coreference resolution, client-side JavaScript REPL execution, and sandboxed HTML/CSS preview."
+  },
+  {
+    ver: "v1.0 • Initial 180 AI Release (2026)",
+    desc: "Debut release of 180 AI by 180 Digital, Co. with 180 Search web grounding, Markdown (.md) export, local file inspection, and opt-in browser localStorage persistence."
+  }
 );
 
 var relList = document.getElementById("releasesList");
 if (relList) {
-  aiReleases.forEach(function(r) {
+  majorReleases.forEach(function(r) {
     var div = document.createElement("div");
-    div.className = "source-item";
-    div.innerHTML = '<strong>' + r.ver + '</strong><span>' + r.desc + '</span>';
+    div.className = "turn-verdict";
+    div.innerHTML = '<strong>' + r.ver + '</strong><div style="margin-top:4px;color:var(--text-secondary);">' + r.desc + '</div>';
     relList.appendChild(div);
   });
 }
 
-document.getElementById("homeSearchForm").onsubmit = function(e) {
-  e.preventDefault();
-  var inp = document.getElementById("homeInput");
-  var val = inp.value;
-  inp.value = "";
-  executeSearchQuery(val);
-};
+var promptInp = document.getElementById("promptInput");
+if (promptInp) {
+  promptInp.addEventListener("input", function() {
+    this.style.height = "auto";
+    this.style.height = Math.min(this.scrollHeight, 120) + "px";
+  });
+  promptInp.addEventListener("keydown", function(e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      var val = promptInp.value;
+      promptInp.value = "";
+      promptInp.style.height = "auto";
+      executePrompt(val);
+    }
+  });
+}
 
-document.getElementById("followUpForm").onsubmit = function(e) {
+document.getElementById("composerForm").onsubmit = function(e) {
   e.preventDefault();
-  var inp = document.getElementById("followUpInput");
-  var val = inp.value;
-  inp.value = "";
-  executeSearchQuery(val);
+  var val = promptInp.value;
+  promptInp.value = "";
+  promptInp.style.height = "auto";
+  executePrompt(val);
 };
 
 var hiddenFileInp = document.getElementById("hiddenFileInput");
-document.getElementById("homeAttachBtn").onclick = function() { hiddenFileInp.click(); };
-document.getElementById("resultsAttachBtn").onclick = function() { hiddenFileInp.click(); };
+document.querySelectorAll(".workflow-row").forEach(function(row) {
+  row.onclick = function() {
+    if (row.id === "workflowAttachTrigger") {
+      if (hiddenFileInp) hiddenFileInp.click();
+      return;
+    }
+    var q = row.getAttribute("data-q");
+    if (q) executePrompt(q);
+  };
+});
+
+document.getElementById("attachBtn").onclick = function() { hiddenFileInp.click(); };
 
 hiddenFileInp.onchange = function(e) {
   var file = e.target.files && e.target.files.at(0);
@@ -1433,139 +1425,162 @@ hiddenFileInp.onchange = function(e) {
       dataUrl: isImg ? ev.target.result : "",
       textContent: isImg ? "" : String(ev.target.result || "")
     };
-    renderAttachmentChips();
+    renderAttachmentBar();
   };
   if (isImg) reader.readAsDataURL(file);
   else reader.readAsText(file);
   hiddenFileInp.value = "";
 };
 
-document.getElementById("newTabBtn").onclick = function() { createNewTab(); };
-document.getElementById("drawerNewTabBtn").onclick = function() {
-  document.getElementById("historyDrawer").classList.remove("open");
-  createNewTab();
+document.getElementById("newThreadBtn").onclick = function() { createNewThread(); closeMobileRail(); };
+document.getElementById("brandHomeLink").onclick = function(e) { e.preventDefault(); createNewThread(); };
+
+document.getElementById("clearAllThreadsBtn").onclick = function() {
+  aiState.threads = new Array();
+  aiState.activeThreadId = null;
+  saveAiState();
+  createNewThread();
 };
 
-var historyDrawer = document.getElementById("historyDrawer");
-document.getElementById("historyDrawerBtn").onclick = function() { historyDrawer.classList.add("open"); };
-document.getElementById("closeHistoryBtn").onclick = function() { historyDrawer.classList.remove("open"); };
-
-document.getElementById("clearAllTabsBtn").onclick = function() {
-  aiState.tabs = new Array();
-  aiState.activeTabId = null;
-  saveAiState();
-  createNewTab();
+document.getElementById("exportThreadBtn").onclick = function() {
+  var thr = getActiveThread();
+  var blob = new Blob([buildThreadMarkdown(thr)], { type: "text/markdown;charset=utf-8" });
+  var link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = (thr.title || "180-ai").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".md";
+  link.click();
 };
 
-var settingsDrawer = document.getElementById("settingsDrawer");
-document.getElementById("settingsBtn").onclick = function() { settingsDrawer.classList.add("open"); };
-document.getElementById("closeSettingsBtn").onclick = function() { settingsDrawer.classList.remove("open"); };
-
-document.getElementById("toneInput").oninput = function() {
-  aiState.toneInstruction = this.value;
-  saveAiState();
-};
-
-function syncWebCheckboxes(checked) {
-  aiState.webSearchOn = Boolean(checked);
-  saveAiState();
-  applyAppearance();
+var mobileMenuBtn = document.getElementById("mobileMenuBtn");
+var workspaceRail = document.getElementById("workspaceRail");
+var sidebarBackdrop = document.getElementById("sidebarBackdrop");
+if (mobileMenuBtn) {
+  mobileMenuBtn.onclick = function() {
+    workspaceRail.classList.add("open");
+    sidebarBackdrop.classList.add("open");
+  };
 }
-document.getElementById("homeWebCheck").onchange = function() { syncWebCheckboxes(this.checked); };
-document.getElementById("resultsWebCheck").onchange = function() { syncWebCheckboxes(this.checked); };
+if (sidebarBackdrop) sidebarBackdrop.onclick = closeMobileRail;
 
-document.querySelectorAll("#themeGrid button").forEach(function(btn) {
-  btn.onclick = function() { aiState.theme = btn.getAttribute("data-theme"); saveAiState(); applyAppearance(); };
+document.getElementById("webSearchCheck").onchange = function() { aiState.webSearchOn = Boolean(this.checked); saveAiState(); };
+document.getElementById("betaMultiStepCheck").onchange = function() { aiState.betaMultiStep = Boolean(this.checked); saveAiState(); };
+document.getElementById("betaChipsCheck").onchange = function() { aiState.betaChips = Boolean(this.checked); saveAiState(); };
+
+var settingsModal = document.getElementById("settingsModal");
+document.getElementById("settingsBtn").onclick = function() { closeMobileRail(); settingsModal.classList.add("open"); };
+document.getElementById("closeSettingsBtn").onclick = function() { settingsModal.classList.remove("open"); };
+
+document.querySelectorAll("#themeSelector button").forEach(function(btn) {
+  btn.onclick = function() {
+    aiState.theme = btn.getAttribute("data-theme");
+    saveAiState();
+    applyAppearance();
+  };
 });
-document.querySelectorAll("#cursorGrid button").forEach(function(btn) {
-  btn.onclick = function() { aiState.cursorStyle = btn.getAttribute("data-cursor"); saveAiState(); applyAppearance(); };
+
+document.querySelectorAll("#cursorSelector button").forEach(function(btn) {
+  btn.onclick = function() {
+    aiState.cursorStyle = btn.getAttribute("data-cursor");
+    saveAiState();
+    applyAppearance();
+  };
 });
 
-var searchModal = document.getElementById("searchModal");
-function open180SearchModal() {
-  searchModal.classList.add("open");
-  var inp = document.getElementById("modalSearchInput");
-  if (inp) inp.focus();
-}
-document.getElementById("quickSearchBtn").onclick = open180SearchModal;
-document.getElementById("closeSearchModal").onclick = function() { searchModal.classList.remove("open"); };
+document.getElementById("toneInput").oninput = function() { aiState.toneInstruction = this.value; saveAiState(); };
+document.getElementById("byokInput").oninput = function() { aiState.byokKey = this.value; saveAiState(); };
 
-document.getElementById("modalSearchForm").onsubmit = async function(e) {
-  e.preventDefault();
-  var q = document.getElementById("modalSearchInput").value.trim();
-  var out = document.getElementById("modalSearchResults");
-  if (!q) return;
-  out.innerHTML = '<div class="muted-note">Searching...</div>';
-  var cards = await run180Search(q);
-  out.innerHTML = "";
-  if (!cards.length) {
-    out.innerHTML = '<div class="muted-note">No results found.</div>';
-    return;
-  }
-  cards.forEach(function(c) {
-    var a = document.createElement("a");
-    a.className = "source-item";
-    a.href = c.url;
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.innerHTML = '<strong>' + c.title + '</strong><span>' + c.snippet + '</span>';
-    out.appendChild(a);
+var releasesModal = document.getElementById("releasesModal");
+document.getElementById("releasesBtn").onclick = function() { closeMobileRail(); releasesModal.classList.add("open"); };
+document.getElementById("closeReleasesBtn").onclick = function() { releasesModal.classList.remove("open"); };
+
+var jumpModal = document.getElementById("jumpModal");
+var jumpInput = document.getElementById("jumpInput");
+var jumpResults = document.getElementById("jumpResults");
+
+function renderJumpList(filterText) {
+  if (!jumpResults) return;
+  jumpResults.innerHTML = "";
+  var q = (filterText || "").toLowerCase().trim();
+  aiState.threads.forEach(function(t) {
+    if (!q || t.title.toLowerCase().indexOf(q) !== -1) {
+      var row = document.createElement("div");
+      row.className = "rail-item";
+      row.innerHTML = '<span class="rail-item-title">Thread: ' + t.title + '</span>';
+      row.onclick = function() {
+        aiState.activeThreadId = t.id;
+        saveAiState();
+        renderSidebar();
+        renderFeed();
+        jumpModal.classList.remove("open");
+      };
+      jumpResults.appendChild(row);
+    }
   });
-};
+  aiState.pinned.forEach(function(p) {
+    if (!q || p.title.toLowerCase().indexOf(q) !== -1) {
+      var row = document.createElement("div");
+      row.className = "rail-item";
+      row.innerHTML = '<span class="rail-item-title">Pinned: ' + p.title + '</span>';
+      row.onclick = function() {
+        jumpModal.classList.remove("open");
+        executePrompt(p.query);
+      };
+      jumpResults.appendChild(row);
+    }
+  });
+}
+
+function openJumpModal() {
+  closeMobileRail();
+  jumpModal.classList.add("open");
+  if (jumpInput) { jumpInput.value = ""; jumpInput.focus(); }
+  renderJumpList("");
+}
+document.getElementById("quickJumpBtn").onclick = openJumpModal;
+document.getElementById("closeJumpBtn").onclick = function() { jumpModal.classList.remove("open"); };
+if (jumpInput) jumpInput.oninput = function() { renderJumpList(this.value); };
 
 document.addEventListener("keydown", function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    open180SearchModal();
+    openJumpModal();
   }
 });
 
-var releasesModal = document.getElementById("releasesModal");
-document.getElementById("releasesBtn").onclick = function() {
-  settingsDrawer.classList.remove("open");
-  releasesModal.classList.add("open");
-};
-document.getElementById("closeReleasesModal").onclick = function() { releasesModal.classList.remove("open"); };
+var profileModal = document.getElementById("profileModal");
+document.getElementById("profileBtn").onclick = function() { closeMobileRail(); openProfileModal(); };
+document.getElementById("closeProfileBtn").onclick = function() { profileModal.classList.remove("open"); };
 
-var authModal = document.getElementById("authModal");
-document.getElementById("accountBtn").onclick = openAccountModal;
-document.getElementById("closeAuthModal").onclick = function() { authModal.classList.remove("open"); };
-
-document.getElementById("authForm").onsubmit = function(e) {
+document.getElementById("profileForm").onsubmit = function(e) {
   e.preventDefault();
-  aiState.user = {
-    name: document.getElementById("authName").value.trim(),
-    email: document.getElementById("authEmail").value.trim()
-  };
+  aiState.user = { name: document.getElementById("profileNameInput").value.trim() };
   saveAiState();
-  syncAccountUI();
-  authModal.classList.remove("open");
+  syncProfileUI();
+  profileModal.classList.remove("open");
 };
 
-document.getElementById("signOutBtn").onclick = function() {
+document.getElementById("resetStorageBtn").onclick = function() {
   aiState.user = null;
-  aiState.tabs = new Array();
-  aiState.saved = new Array();
-  aiState.activeTabId = null;
-  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-  syncAccountUI();
-  createNewTab();
-  authModal.classList.remove("open");
+  aiState.threads = new Array();
+  aiState.pinned = new Array();
+  aiState.activeThreadId = null;
+  saveAiState();
+  syncProfileUI();
+  createNewThread();
+  profileModal.classList.remove("open");
 };
 
-var homeVoiceBtn = document.getElementById("homeVoiceBtn");
+var voiceBtn = document.getElementById("voiceBtn");
 var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SpeechRec && homeVoiceBtn) {
+if (SpeechRec && voiceBtn) {
   var rec = new SpeechRec();
   rec.lang = "en-US";
-  homeVoiceBtn.onclick = function() { rec.start(); };
-  rec.onresult = function(e) {
-    var spoken = e.results.at(0).at(0).transcript;
-    executeSearchQuery(spoken);
-  };
+  voiceBtn.onclick = function() { rec.start(); };
+  rec.onresult = function(e) { executePrompt(e.results.at(0).at(0).transcript); };
 }
 
 applyAppearance();
-getActiveTab();
-renderTabsAndDrawers();
-renderActiveStage();
+getActiveThread();
+renderSidebar();
+renderFeed();
+resolveUserLocationLabel();
