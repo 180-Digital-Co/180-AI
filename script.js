@@ -63,6 +63,14 @@ function saveAiState() {
   } catch (e) {}
 }
 
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function u(host, path) {
   return "https://" + host.join(".") + "/" + path.join("/");
 }
@@ -184,7 +192,6 @@ function resolveCoreferences(rawQuery, threadObj) {
 }
 
 function extractCoreSubject(rawQuery) {
-  // Preserve '!' inside queries unless it's pure conversational punctuation after words
   var q = (rawQuery || "").trim().replace(/[?.]+$/g, "");
   var stripped = q
     .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|find|get|give)\s+(?:me\s+)?(?:an?\s+)?(?:image|images|photo|photos|picture|pictures|pic|pics|portrait)\s+(?:of|for|showing)\s+/i, "")
@@ -303,7 +310,7 @@ function renderAttachmentBar() {
     return;
   }
   bar.hidden = false;
-  bar.innerHTML = '<span>Attached: <strong>' + att.name + '</strong></span><button type="button" title="Remove">&times;</button>';
+  bar.innerHTML = '<span>Attached: <strong>' + escapeHtml(att.name) + '</strong></span><button type="button" title="Remove">&times;</button>';
   bar.querySelector("button").onclick = function() {
     aiState.pendingAttachment = null;
     renderAttachmentBar();
@@ -434,7 +441,7 @@ function renderSidebar() {
 }
 
 /* =========================================================
-   2. ENCYCLOPEDIA PROFILE, CSV & 180 SEARCH GROUNDING
+   2. ENCYCLOPEDIA PROFILE, QUOTED CSV & 180 SEARCH GROUNDING
    ========================================================= */
 function parseWikiSections(rawExtract) {
   var parts = (rawExtract || "").split(/\n==+\s*([^=]+?)\s*==+\n/);
@@ -454,7 +461,10 @@ function parseCsvToGrid(csvText) {
   var lines = (csvText || "").trim().split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) return null;
   var rows = lines.slice(0, 14).map(function(line) {
-    return line.split(",").map(function(cell) { return cell.replace(/^["']|["']$/g, "").trim(); });
+    var cells = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(",");
+    return cells.map(function(cell) {
+      return escapeHtml(cell.replace(/^["']|["']$/g, "").trim());
+    });
   });
   return { headers: rows.at(0), bodyRows: rows.slice(1), totalRows: lines.length - 1 };
 }
@@ -710,7 +720,6 @@ function parsePolynomialTerms(polyStr) {
 }
 
 function solveQuickMathOrUnits(input) {
-  // Strip trailing '?' and '.' ONLY — preserve '!' so '5!' is never stripped to '5'
   var raw = (input || "").trim().replace(/[?.]+$/g, "").trim();
   var low = raw.toLowerCase().replace(/²/g, "^2").replace(/³/g, "^3").replace(/−/g, "-");
 
@@ -838,6 +847,26 @@ function solveQuickMathOrUnits(input) {
     };
   }
 
+  var intIndefMatch = low.match(/^(?:integrate|integral\s+of)\s+\(?([0-9x^+\-.\s]+)\)?$/);
+  if (intIndefMatch) {
+    var indTerms = parsePolynomialTerms(intIndefMatch.at(1));
+    var iStrings = new Array();
+    indTerms.forEach(function(term) {
+      if (term.coeff === 0) return;
+      var newE = Number((term.exp + 1).toFixed(6));
+      var newC = Number((term.coeff / newE).toFixed(6));
+      var prefix = newC >= 0 && iStrings.length > 0 ? "+ " : (newC < 0 ? "− " : "");
+      var absC = Math.abs(newC);
+      if (newE === 1) iStrings.push(prefix + (absC === 1 ? "" : absC) + "x");
+      else iStrings.push(prefix + (absC === 1 ? "" : absC) + "x^" + newE);
+    });
+    return {
+      title: "Indefinite Integral: ∫(" + intIndefMatch.at(1).trim() + ") dx",
+      lead: "**" + (iStrings.length ? iStrings.join(" ") + " + C" : "C") + "**",
+      bullets: new Array("**Rule applied:** Power rule ∫ axⁿ dx = (a / (n + 1))xⁿ⁺¹ + C")
+    };
+  }
+
   // 7. Number Theory: Primality, Prime Factorization, GCD & LCM
   var isPrimeMatch = low.match(/^is\s+(\d+)\s+(?:a\s+)?prime(?:\s+number)?$/);
   if (isPrimeMatch) {
@@ -950,7 +979,6 @@ function solveQuickMathOrUnits(input) {
   }
   return null;
 }
-
 function generateCodeBlockForQuery(low) {
   if (low.indexOf("javascript") !== -1 || low.indexOf("js") !== -1 || low.indexOf("function") !== -1) {
     return {
@@ -1135,8 +1163,7 @@ async function generate180AiResponse(promptText, threadObj, attachmentObj) {
    4. RENDER TURN CARDS, CODE RUNNER & RELEASE NOTES
    ========================================================= */
 function formatRichText(str) {
-  return (str || "")
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  return escapeHtml(str)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
     .replace(/\n\n/g, "</p><p class='turn-prose'>")
@@ -1179,7 +1206,7 @@ function renderFeed() {
     if (item.verdict) html += '<div class="turn-verdict">' + formatRichText(item.verdict) + '</div>';
 
     if (item.generatedImage && item.generatedImage.url) {
-      html += '<div class="gen-image-card"><img src="' + item.generatedImage.url + '" alt="' + item.generatedImage.prompt + '" /></div>';
+      html += '<div class="gen-image-card"><img src="' + escapeHtml(item.generatedImage.url) + '" alt="' + escapeHtml(item.generatedImage.prompt) + '" /></div>';
     }
 
     if (Array.isArray(item.bullets) && item.bullets.length) {
@@ -1188,15 +1215,15 @@ function renderFeed() {
 
     if (item.csvGrid) {
       html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr>' +
-        item.csvGrid.headers.map(function(h) { return "<th>" + h + "</th>"; }).join("") +
+        item.csvGrid.headers.map(function(h) { return "<th>" + escapeHtml(h) + "</th>"; }).join("") +
         '</tr></thead><tbody>' +
-        item.csvGrid.bodyRows.map(function(r) { return "<tr>" + r.map(function(c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") +
+        item.csvGrid.bodyRows.map(function(r) { return "<tr>" + r.map(function(c) { return "<td>" + escapeHtml(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
         '</tbody></table></div>';
     }
 
     if (item.codeObj && item.codeObj.code) {
-      var safeCode = item.codeObj.code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      html += '<div class="code-shell"><div class="code-header"><span>' + (item.codeObj.lang || "Code") + '</span><div style="display:flex;gap:6px;">' +
+      var safeCode = escapeHtml(item.codeObj.code);
+      html += '<div class="code-shell"><div class="code-header"><span>' + escapeHtml(item.codeObj.lang || "Code") + '</span><div style="display:flex;gap:6px;">' +
         (item.codeObj.runnable ? '<button type="button" class="mini-pill run-code-btn">Run preview</button>' : '') +
         (item.codeObj.jsExec ? '<button type="button" class="mini-pill run-js-btn">Run JS</button>' : '') +
         '<button type="button" class="mini-pill code-copy-btn">Copy code</button></div></div>' +
@@ -1207,20 +1234,20 @@ function renderFeed() {
     }
 
     if (item.tableData) {
-      html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr><th>Attribute</th><th>' + item.tableData.colA + '</th><th>' + item.tableData.colB + '</th></tr></thead><tbody>' +
-        item.tableData.rows.map(function(r) { return '<tr><td>' + r.attr + '</td><td>' + r.valA + '</td><td>' + r.valB + '</td></tr>'; }).join("") +
+      html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr><th>Attribute</th><th>' + escapeHtml(item.tableData.colA) + '</th><th>' + escapeHtml(item.tableData.colB) + '</th></tr></thead><tbody>' +
+        item.tableData.rows.map(function(r) { return '<tr><td>' + escapeHtml(r.attr) + '</td><td>' + escapeHtml(r.valA) + '</td><td>' + escapeHtml(r.valB) + '</td></tr>'; }).join("") +
         '</tbody></table></div>';
     }
 
     if (Array.isArray(item.chips) && item.chips.length) {
       html += '<div class="followup-chips">' + item.chips.map(function(ch) {
-        return '<button type="button" class="mini-pill chip-btn" data-chip="' + ch + '">' + ch + '</button>';
+        return '<button type="button" class="mini-pill chip-btn" data-chip="' + escapeHtml(ch) + '">' + escapeHtml(ch) + '</button>';
       }).join("") + '</div>';
     }
 
     if (Array.isArray(item.sources) && item.sources.length) {
       html += '<div class="turn-sources">' + item.sources.map(function(s) {
-        return '<a class="source-pill" href="' + s.url + '" target="_blank" rel="noopener">' + s.title + '</a>';
+        return '<a class="source-pill" href="' + escapeHtml(s.url) + '" target="_blank" rel="noopener">' + escapeHtml(s.title) + '</a>';
       }).join("") + '</div>';
     }
 
@@ -1296,9 +1323,12 @@ function renderFeed() {
     var pinBtn = block.querySelector(".pin-btn");
     if (pinBtn) {
       pinBtn.onclick = function() {
-        aiState.pinned.unshift({ title: item.title || item.rawQuery, query: item.rawQuery });
-        saveAiState();
-        renderSidebar();
+        var exists = aiState.pinned.some(function(p) { return p.query === item.rawQuery; });
+        if (!exists) {
+          aiState.pinned.unshift({ title: item.title || item.rawQuery, query: item.rawQuery });
+          saveAiState();
+          renderSidebar();
+        }
         pinBtn.textContent = "Pinned";
       };
     }
@@ -1346,12 +1376,12 @@ async function executePrompt(rawText) {
 }
 
 /* =========================================================
-   5. OFFICIAL RELEASE NOTES (v1.03) & EVENT LISTENERS
+   5. OFFICIAL RELEASE NOTES (v1.03 — DEC 24, 2026) & LISTENERS
    ========================================================= */
 var majorReleases = new Array(
   {
-    ver: "v1.03 (December 22, 2026)",
-    desc: "Critical math parser fix preserving trailing factorials (5! = 120, 0! = 1, BigInt up to 1000!) plus a ceiling-breaking symbolic & discrete math engine: permutations/combinations (nPr/nCr), polynomial derivatives & definite integrals, primality & GCD/LCM solvers, standard deviation/variance statistics, base/unit conversions, live 1-second location clock, and a native macOS desktop UI."
+    ver: "v1.03 (December 24, 2026)",
+    desc: "Critical math parser fix preserving trailing factorials (5! = 120, 0! = 1, BigInt up to 1000!) plus a ceiling-breaking symbolic & discrete math engine: permutations/combinations (nPr/nCr), polynomial derivatives & definite integrals, primality & GCD/LCM solvers, standard deviation/variance statistics, base/unit conversions, full HTML/CSV escaping, Escape key sheet dismissal, live 1-second location clock, and a native macOS desktop UI."
   },
   {
     ver: "v1.02 (2026)",
@@ -1368,7 +1398,7 @@ if (relList) {
   majorReleases.forEach(function(r) {
     var div = document.createElement("div");
     div.className = "turn-verdict";
-    div.innerHTML = '<strong>' + r.ver + '</strong><div style="margin-top:4px;color:var(--text-secondary);">' + r.desc + '</div>';
+    div.innerHTML = '<strong>' + escapeHtml(r.ver) + '</strong><div style="margin-top:4px;color:var(--text-secondary);">' + escapeHtml(r.desc) + '</div>';
     relList.appendChild(div);
   });
 }
@@ -1505,7 +1535,7 @@ function renderJumpList(filterText) {
     if (!q || t.title.toLowerCase().indexOf(q) !== -1) {
       var row = document.createElement("div");
       row.className = "rail-item";
-      row.innerHTML = '<span class="rail-item-title">Thread: ' + t.title + '</span>';
+      row.innerHTML = '<span class="rail-item-title">Thread: ' + escapeHtml(t.title) + '</span>';
       row.onclick = function() {
         aiState.activeThreadId = t.id;
         saveAiState();
@@ -1520,7 +1550,7 @@ function renderJumpList(filterText) {
     if (!q || p.title.toLowerCase().indexOf(q) !== -1) {
       var row = document.createElement("div");
       row.className = "rail-item";
-      row.innerHTML = '<span class="rail-item-title">Pinned: ' + p.title + '</span>';
+      row.innerHTML = '<span class="rail-item-title">Pinned: ' + escapeHtml(p.title) + '</span>';
       row.onclick = function() {
         jumpModal.classList.remove("open");
         executePrompt(p.query);
@@ -1544,6 +1574,11 @@ document.addEventListener("keydown", function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     openJumpModal();
+  } else if (e.key === "Escape") {
+    document.querySelectorAll(".modal-backdrop.open").forEach(function(m) {
+      m.classList.remove("open");
+    });
+    closeMobileRail();
   }
 });
 
@@ -1571,12 +1606,21 @@ document.getElementById("resetStorageBtn").onclick = function() {
 };
 
 var voiceBtn = document.getElementById("voiceBtn");
+var voiceBtnLabel = document.getElementById("voiceBtnLabel");
 var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRec && voiceBtn) {
   var rec = new SpeechRec();
   rec.lang = "en-US";
-  voiceBtn.onclick = function() { rec.start(); };
+  voiceBtn.onclick = function() {
+    voiceBtn.classList.add("is-listening");
+    if (voiceBtnLabel) voiceBtnLabel.textContent = "Listening...";
+    rec.start();
+  };
   rec.onresult = function(e) { executePrompt(e.results.at(0).at(0).transcript); };
+  rec.onend = function() {
+    voiceBtn.classList.remove("is-listening");
+    if (voiceBtnLabel) voiceBtnLabel.textContent = "Voice";
+  };
 }
 
 applyAppearance();
@@ -1584,3 +1628,79 @@ getActiveThread();
 renderSidebar();
 renderFeed();
 resolveUserLocationLabel();
+
+/* =========================================================
+   6. UNIVERSAL CROSS-OS TASKBAR, SEELEN UI & PWA ICON SYNC
+   ========================================================= */
+(function syncCrossOsTaskbarIcons() {
+  try {
+    function draw180IconPng(size) {
+      var canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) return "";
+
+      var r = Math.round(size * 0.22);
+      ctx.fillStyle = "#007aff";
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(size - r, 0);
+      ctx.quadraticCurveTo(size, 0, size, r);
+      ctx.lineTo(size, size - r);
+      ctx.quadraticCurveTo(size, size, size - r, size);
+      ctx.lineTo(r, size);
+      ctx.quadraticCurveTo(0, size, 0, size - r);
+      ctx.lineTo(0, r);
+      ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      var cx = size * 0.5;
+      var cy = size * 0.65;
+      var radius = size * 0.30;
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(3, Math.round(size * 0.095));
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, Math.PI, 0, false);
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(2, size * 0.075), 0, Math.PI * 2);
+      ctx.fill();
+
+      return canvas.toDataURL("image/png");
+    }
+
+    var png64 = draw180IconPng(64);
+    var png512 = draw180IconPng(512);
+
+    var pngLink = document.getElementById("dynamicFaviconPng");
+    if (pngLink && png64) pngLink.href = png64;
+
+    var touchLink = document.getElementById("dynamicTouchIcon");
+    if (touchLink && png512) touchLink.href = png512;
+
+    var manifestLink = document.querySelector('link[rel="manifest"]');
+    if (manifestLink && png512) {
+      var dynamicManifest = {
+        name: "180 AI — 180 Digital, Co.",
+        short_name: "180 AI",
+        start_url: location.href,
+        display: "standalone",
+        background_color: "#f8f8fa",
+        theme_color: "#007aff",
+        icons: [
+          { src: png64, sizes: "64x64", type: "image/png" },
+          { src: png512, sizes: "192x192", type: "image/png" },
+          { src: png512, sizes: "512x512", type: "image/png" }
+        ]
+      };
+      var mBlob = new Blob([JSON.stringify(dynamicManifest)], { type: "application/manifest+json" });
+      manifestLink.href = URL.createObjectURL(mBlob);
+    }
+  } catch (e) {}
+})();
