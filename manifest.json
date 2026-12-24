@@ -1,13 +1,21 @@
 {
   "name": "180 AI — 180 Digital, Co.",
   "short_name": "180 AI",
-  "version": "1.03",
+  "description": "180 AI v1.03 — Symbolic math, multi-source search grounding, side-by-side comparisons, and local code/CSV sandbox.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#1b2234",
-  "theme_color": "#1b2234",
+  "background_color": "#f8f8fa",
+  "theme_color": "#007aff",
   "icons": [
-    { "src": "favicon.png", "sizes": "32x32", "type": "image/png" },
-    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }
