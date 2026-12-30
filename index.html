@@ -6,15 +6,20 @@
   <title>180 AI — 180 Digital, Co.</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#f8f8fa" />
-    <link id="dynamicFaviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23007aff'/%3E%3Cpath d='M13 42a19 19 0 0 1 38 0' fill='none' stroke='%23ffffff' stroke-width='6.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link id="dynamicFaviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23007aff'/%3E%3Cpath d='M13 42a19 19 0 0 1 38 0' fill='none' stroke='%23ffffff' stroke-width='6.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%23ffffff'/%3E%3C/svg%3E" />
   <link id="dynamicFaviconPng" rel="icon" type="image/png" sizes="64x64" href="favicon.png" />
   <link id="dynamicTouchIcon" rel="apple-touch-icon" sizes="180x180" href="icon.png" />
+  <link rel="preconnect" href="https://googleapis.com" />
+  <link rel="preconnect" href="https://gstatic.com" crossorigin />
+  <link href="https://googleapis.com" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script src="https://jsdelivr.net" defer></script>
 </head>
 <body class="theme-soft is-empty">
   <div id="customCursor" class="custom-cursor" aria-hidden="true"></div>
   <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
   <input type="file" id="hiddenFileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,image/*" hidden />
+  <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
 
   <div class="macos-app">
     <!-- Native macOS Finder/Notes Sidebar -->
@@ -29,7 +34,7 @@
           </span>
           <span class="app-title">180 AI</span>
         </a>
-        <span class="version-label" title="Official Release v1.03">v1.03</span>
+        <span class="version-label" title="Official Release v1.04">v1.04</span>
       </div>
 
       <div class="sidebar-toolbar">
@@ -97,11 +102,14 @@
             </svg>
           </button>
           <span id="activeThreadTitle" class="window-title">New thread</span>
+          <span id="engineStatusPill" class="engine-pill" title="Active execution engine">Local Mode</span>
         </div>
 
         <div class="toolbar-group">
-          <span class="window-meta">180 Digital, Co. · v1.03</span>
-          <button type="button" id="exportThreadBtn" class="mac-btn" title="Export thread as Markdown">Export .md</button>
+          <span class="window-meta">180 Digital, Co. · v1.04</span>
+          <button type="button" id="importJsonBtn" class="mac-btn" title="Import JSON backup">Import</button>
+          <button type="button" id="exportJsonBtn" class="mac-btn" title="Export full JSON backup">Export .json</button>
+          <button type="button" id="exportThreadBtn" class="mac-btn" title="Export active thread as Markdown">Export .md</button>
         </div>
       </header>
 
@@ -112,38 +120,44 @@
             <div class="start-top-meta">
               <span id="greetingText" class="start-greeting">Good morning</span>
               <span class="meta-sep">·</span>
-              <span id="locationClockPill" class="start-clock">New York, NY · 11:09 AM</span>
+              <span id="locationClockPill" class="start-clock">Bayside, NY · 10:50 AM</span>
             </div>
 
             <h1 class="start-heading">180 AI</h1>
 
-            <!-- Native macOS Safari Start Page Favorites Row -->
-            <div class="favorites-label">Favorites</div>
-            <div class="favorites-row">
-              <button type="button" class="workflow-row fav-item" data-q="5!">
+            <!-- Native macOS Safari Start Page Favorites + Custom Prompt Shortcuts -->
+            <div class="favorites-header">
+              <span class="favorites-label">Favorites &amp; Prompt Shortcuts</span>
+              <button type="button" id="addShortcutBtn" class="text-link" title="Save a custom favorite prompt chip">+ Add Shortcut</button>
+            </div>
+
+            <div class="favorites-row" id="favoritesRow">
+              <button type="button" class="workflow-row fav-item" data-q="5!" title="Prompt: 5!">
                 <span class="fav-squircle">5!</span>
                 <span class="fav-name">Factorial</span>
               </button>
 
-              <button type="button" class="workflow-row fav-item" data-q="derivative of 3x^3 - 4x + 5">
+              <button type="button" class="workflow-row fav-item" data-q="derivative of 3x^3 - 4x + 5" title="Prompt: derivative of 3x^3 - 4x + 5">
                 <span class="fav-squircle">ƒ′</span>
                 <span class="fav-name">Calculus</span>
               </button>
 
-              <button type="button" class="workflow-row fav-item" data-q="Compare MacBook Air vs ThinkPad X1 Carbon">
+              <button type="button" class="workflow-row fav-item" data-q="Compare MacBook Air vs ThinkPad X1 Carbon" title="Prompt: Compare MacBook Air vs ThinkPad X1 Carbon">
                 <span class="fav-squircle">VS</span>
                 <span class="fav-name">Compare</span>
               </button>
 
-              <button type="button" class="workflow-row fav-item" data-q="Write an interactive HTML/CSS counter button">
+              <button type="button" class="workflow-row fav-item" data-q="Write an interactive HTML/CSS counter button" title="Prompt: Write an interactive HTML/CSS counter button">
                 <span class="fav-squircle">&lt;/&gt;</span>
                 <span class="fav-name">Sandbox</span>
               </button>
 
-              <button type="button" class="workflow-row fav-item" id="workflowAttachTrigger">
+              <button type="button" class="workflow-row fav-item" id="workflowAttachTrigger" title="Upload a CSV, TXT, JS, or Markdown file for local preview & charting">
                 <span class="fav-squircle">CSV</span>
                 <span class="fav-name">Open File</span>
               </button>
+
+              <div id="customFavoritesSlot" class="custom-favorites-slot"></div>
             </div>
           </div>
         </div>
@@ -157,19 +171,19 @@
           <div id="attachmentBar" class="attachment-strip" hidden></div>
 
           <div class="textarea-wrap">
-            <textarea id="promptInput" rows="1" placeholder="Ask a question, solve math, or run code..." autofocus></textarea>
+            <textarea id="promptInput" rows="1" placeholder="Ask a question, solve math, chart CSVs, or run code..." autofocus></textarea>
           </div>
 
           <div class="composer-footer">
             <div class="composer-left">
-              <button type="button" id="attachBtn" class="mac-btn" title="Attach file">
+              <button type="button" id="attachBtn" class="mac-btn" title="Attach file (CSV, TXT, MD, JS, PY, HTML, Image)">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
                   <path d="M13.5 7.5l-5.3 5.3a3.5 3.5 0 0 1-5-5l5.7-5.7a2.3 2.3 0 0 1 3.3 3.3l-5.7 5.7a1.1 1.1 0 0 1-1.6-1.6l4.9-4.9" />
                 </svg>
                 <span>Attach</span>
               </button>
 
-              <button type="button" id="voiceBtn" class="mac-btn" title="Dictation">
+              <button type="button" id="voiceBtn" class="mac-btn" title="Voice-to-Text Dictation">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision">
                   <rect x="6" y="2" width="4" height="7" rx="2" />
                   <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0" />
@@ -178,10 +192,20 @@
                 <span id="voiceBtnLabel">Voice</span>
               </button>
 
-              <label class="mac-toggle-wrap" title="Web grounding">
+              <label class="mac-toggle-wrap" title="Web grounding via 180 Search">
                 <span class="toggle-text">180 Search</span>
                 <span class="mac-toggle">
                   <input type="checkbox" id="webSearchCheck" checked />
+                  <span class="mac-toggle-track">
+                    <span class="mac-toggle-thumb"></span>
+                  </span>
+                </span>
+              </label>
+
+              <label class="mac-toggle-wrap" title="Optional in-browser WebGPU / local neural model">
+                <span class="toggle-text">WebGPU AI</span>
+                <span class="mac-toggle">
+                  <input type="checkbox" id="webGpuCheck" />
                   <span class="mac-toggle-track">
                     <span class="mac-toggle-thumb"></span>
                   </span>
@@ -252,10 +276,38 @@
         </div>
 
         <div class="sheet-field">
-          <label class="sheet-label" for="byokInput">Optional OpenAI-Compatible Key</label>
-          <input type="password" id="byokInput" class="mac-input" placeholder="sk-... (optional, localStorage only)" />
+          <div class="sheet-label-row">
+            <label class="sheet-label" for="byokInput">Session API Key (sessionStorage only)</label>
+            <button type="button" id="clearKeyBtn" class="text-link">Clear Key</button>
+          </div>
+          <input type="password" id="byokInput" class="mac-input" placeholder="sk-... (auto-clears when tab closes)" />
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Custom Shortcut Sheet -->
+  <div class="modal-backdrop" id="shortcutModal">
+    <div class="mac-sheet" style="max-width:380px;">
+      <div class="sheet-header">
+        <h2>Add Favorite Prompt Shortcut</h2>
+        <button type="button" id="closeShortcutBtn" class="mac-btn mac-btn-square">&times;</button>
+      </div>
+      <form id="shortcutForm" class="sheet-body">
+        <div class="sheet-field">
+          <label class="sheet-label" for="shortcutBadgeInput">Tile Badge (1–4 chars)</label>
+          <input type="text" id="shortcutBadgeInput" class="mac-input" maxlength="4" placeholder="e.g. Σ, SQL, AI" required />
+        </div>
+        <div class="sheet-field">
+          <label class="sheet-label" for="shortcutNameInput">Short Label</label>
+          <input type="text" id="shortcutNameInput" class="mac-input" maxlength="14" placeholder="e.g. Series Sum" required />
+        </div>
+        <div class="sheet-field">
+          <label class="sheet-label" for="shortcutPromptInput">Prompt to Run</label>
+          <input type="text" id="shortcutPromptInput" class="mac-input" placeholder="e.g. stats 10, 20, 30, 40, 50" required />
+        </div>
+        <button type="submit" class="mac-btn mac-btn-primary" style="width:100%;">Save Shortcut Chip</button>
+      </form>
     </div>
   </div>
 
@@ -281,7 +333,7 @@
         <button type="button" id="closeJumpBtn" class="mac-btn mac-btn-square">&times;</button>
       </div>
       <div class="sheet-body">
-        <input type="text" id="jumpInput" class="mac-input" placeholder="Filter threads or pinned items..." />
+        <input type="text" id="jumpInput" class="mac-input" placeholder="Filter threads, pinned items, or shortcuts..." />
         <div id="jumpResults" class="sidebar-list" style="max-height:220px;overflow-y:auto;"></div>
       </div>
     </div>
@@ -295,7 +347,7 @@
         <button type="button" id="closeProfileBtn" class="mac-btn mac-btn-square">&times;</button>
       </div>
       <form id="profileForm" class="sheet-body">
-        <p class="sheet-caption">Keep threads and pinned items in this browser's localStorage across reloads.</p>
+        <p class="sheet-caption">Keep threads, pinned items, and custom shortcuts in this browser's localStorage across reloads.</p>
         <div class="sheet-field">
           <label class="sheet-label" for="profileNameInput">Display Name</label>
           <input type="text" id="profileNameInput" class="mac-input" placeholder="Your name" required />
