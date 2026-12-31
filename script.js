@@ -1,9 +1,11 @@
-var STORAGE_KEY = "180_ai_official_v103";
+var STORAGE_KEY = "180_ai_official_v104";
+var SESSION_KEY_STORAGE = "180_ai_session_api_key";
 
 var aiState = {
   theme: "theme-soft",
   cursorStyle: "default",
   webSearchOn: true,
+  webGpuOn: false,
   betaMultiStep: true,
   betaChips: true,
   toneInstruction: "",
@@ -12,33 +14,48 @@ var aiState = {
   activeThreadId: null,
   threads: new Array(),
   pinned: new Array(),
+  customShortcuts: new Array(),
   pendingAttachment: null,
   detectedCity: ""
 };
+
+try {
+  var sessionKey = sessionStorage.getItem(SESSION_KEY_STORAGE);
+  if (sessionKey) aiState.byokKey = sessionKey;
+} catch (e) {}
 
 try {
   var rawSaved = localStorage.getItem(STORAGE_KEY);
   if (rawSaved) {
     var parsed = JSON.parse(rawSaved);
     if (parsed) {
-      if (parsed.byokKey) aiState.byokKey = parsed.byokKey;
       if (typeof parsed.betaMultiStep === "boolean") aiState.betaMultiStep = parsed.betaMultiStep;
       if (typeof parsed.betaChips === "boolean") aiState.betaChips = parsed.betaChips;
+      if (typeof parsed.webSearchOn === "boolean") aiState.webSearchOn = parsed.webSearchOn;
       if (parsed.cursorStyle) aiState.cursorStyle = parsed.cursorStyle;
+      if (parsed.theme) aiState.theme = parsed.theme;
+      if (parsed.toneInstruction) aiState.toneInstruction = parsed.toneInstruction;
       if (parsed.detectedCity) aiState.detectedCity = parsed.detectedCity;
+      if (Array.isArray(parsed.customShortcuts)) aiState.customShortcuts = parsed.customShortcuts;
       if (parsed.user && parsed.user.name) {
-        aiState = Object.assign(aiState, parsed);
-        aiState.pendingAttachment = null;
-      } else {
-        aiState.user = null;
-        aiState.threads = new Array();
-        aiState.pinned = new Array();
+        aiState.user = parsed.user;
+        aiState.activeThreadId = parsed.activeThreadId || null;
+        aiState.threads = Array.isArray(parsed.threads) ? parsed.threads : new Array();
+        aiState.pinned = Array.isArray(parsed.pinned) ? parsed.pinned : new Array();
       }
     }
   }
 } catch (e) {}
 
 function saveAiState() {
+  try {
+    if (aiState.byokKey && aiState.byokKey.trim()) {
+      sessionStorage.setItem(SESSION_KEY_STORAGE, aiState.byokKey.trim());
+    } else {
+      sessionStorage.removeItem(SESSION_KEY_STORAGE);
+    }
+  } catch (e) {}
+
   try {
     if (aiState.user && aiState.user.name) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -48,19 +65,18 @@ function saveAiState() {
         betaMultiStep: aiState.betaMultiStep,
         betaChips: aiState.betaChips,
         toneInstruction: aiState.toneInstruction,
-        byokKey: aiState.byokKey || "",
         detectedCity: aiState.detectedCity || "",
+        customShortcuts: aiState.customShortcuts || new Array(),
         user: aiState.user,
         activeThreadId: aiState.activeThreadId,
         threads: aiState.threads,
         pinned: aiState.pinned
       }));
-    } else if (aiState.byokKey) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ byokKey: aiState.byokKey }));
     } else {
       localStorage.removeItem(STORAGE_KEY);
     }
   } catch (e) {}
+  updateEngineStatusPill();
 }
 
 function escapeHtml(str) {
@@ -89,17 +105,35 @@ async function getJsonFast(url, timeoutMs) {
 }
 
 /* =========================================================
-   0. LIVE 1-SECOND LOCATION-AWARE CLOCK & GREETING
+   0. LIVE ENGINE STATUS PILL, CLOCK & LOCATION GREETING
    ========================================================= */
+function updateEngineStatusPill() {
+  var pill = document.getElementById("engineStatusPill");
+  if (!pill) return;
+  pill.classList.remove("is-api", "is-webgpu");
+  if (aiState.byokKey && aiState.byokKey.trim()) {
+    pill.textContent = "API Connected";
+    pill.classList.add("is-api");
+    pill.title = "Connected via sessionStorage API key";
+  } else if (aiState.webGpuOn) {
+    pill.textContent = "WebGPU Local AI";
+    pill.classList.add("is-webgpu");
+    pill.title = "In-browser WebGPU local neural runtime active";
+  } else {
+    pill.textContent = "Local Mode";
+    pill.title = "Built-in symbolic math & 180 Search engine (zero API key required)";
+  }
+}
+
 function getFallbackCityFromTimezone() {
   try {
     var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    if (!tz || tz.indexOf("/") === -1) return "New York, NY";
+    if (!tz || tz.indexOf("/") === -1) return "Queens, NY";
     var parts = tz.split("/");
     var city = parts.at(parts.length - 1).replace(/_/g, " ");
-    return city === "New York" ? "New York, NY" : city;
+    return city === "New York" ? "Queens, NY" : city;
   } catch (e) {
-    return "New York, NY";
+    return "Queens, NY";
   }
 }
 
@@ -107,11 +141,8 @@ function updateLiveGreetingAndClock() {
   var now = new Date();
   var hour = now.getHours();
   var salutation = "Good evening";
-  if (hour >= 5 && hour < 12) {
-    salutation = "Good morning";
-  } else if (hour >= 12 && hour < 17) {
-    salutation = "Good afternoon";
-  }
+  if (hour >= 5 && hour < 12) salutation = "Good morning";
+  else if (hour >= 12 && hour < 17) salutation = "Good afternoon";
 
   var greetingEl = document.getElementById("greetingText");
   if (greetingEl) {
@@ -202,13 +233,41 @@ function extractCoreSubject(rawQuery) {
 }
 
 /* =========================================================
-   1. WORKSPACE SIDEBAR, POINTER MODES, THREADS & LOCAL PROFILE
+   1. SIDEBAR, CUSTOM PROMPT SHORTCUTS, THREADS & PROFILE
    ========================================================= */
 function closeMobileRail() {
   var rail = document.getElementById("workspaceRail");
   var back = document.getElementById("sidebarBackdrop");
   if (rail) rail.classList.remove("open");
   if (back) back.classList.remove("open");
+}
+
+function renderCustomShortcuts() {
+  var slot = document.getElementById("customFavoritesSlot");
+  if (!slot) return;
+  slot.innerHTML = "";
+  (aiState.customShortcuts || new Array()).forEach(function(sc, idx) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fav-item";
+    btn.title = "Prompt: " + sc.prompt;
+    btn.innerHTML =
+      '<span class="fav-squircle">' + escapeHtml(sc.badge || "★") + '</span>' +
+      '<span class="fav-name">' + escapeHtml(sc.name || "Custom") + '</span>' +
+      '<span class="fav-remove-badge" title="Remove shortcut">&times;</span>';
+
+    btn.onclick = function(e) {
+      if (e.target && e.target.classList.contains("fav-remove-badge")) {
+        e.stopPropagation();
+        aiState.customShortcuts.splice(idx, 1);
+        saveAiState();
+        renderCustomShortcuts();
+        return;
+      }
+      executePrompt(sc.prompt);
+    };
+    slot.appendChild(btn);
+  });
 }
 
 function syncProfileUI() {
@@ -290,12 +349,15 @@ function applyAppearance() {
   if (byokInp && document.activeElement !== byokInp) byokInp.value = aiState.byokKey || "";
 
   var cWeb = document.getElementById("webSearchCheck");
+  var cGpu = document.getElementById("webGpuCheck");
   var cMulti = document.getElementById("betaMultiStepCheck");
   var cChips = document.getElementById("betaChipsCheck");
   if (cWeb) cWeb.checked = aiState.webSearchOn !== false;
+  if (cGpu) cGpu.checked = Boolean(aiState.webGpuOn);
   if (cMulti) cMulti.checked = aiState.betaMultiStep !== false;
   if (cChips) cChips.checked = aiState.betaChips !== false;
 
+  updateEngineStatusPill();
   syncProfileUI();
   applyCursor();
 }
@@ -441,7 +503,7 @@ function renderSidebar() {
 }
 
 /* =========================================================
-   2. ENCYCLOPEDIA PROFILE, QUOTED CSV & 180 SEARCH GROUNDING
+   2. ENCYCLOPEDIA PROFILE, CSV CHART EXTRACTION & 180 SEARCH
    ========================================================= */
 function parseWikiSections(rawExtract) {
   var parts = (rawExtract || "").split(/\n==+\s*([^=]+?)\s*==+\n/);
@@ -457,16 +519,48 @@ function parseWikiSections(rawExtract) {
   return sections;
 }
 
-function parseCsvToGrid(csvText) {
+function parseCsvToGridAndChart(csvText) {
   var lines = (csvText || "").trim().split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) return null;
-  var rows = lines.slice(0, 14).map(function(line) {
+  var allRows = lines.map(function(line) {
     var cells = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(",");
     return cells.map(function(cell) {
-      return escapeHtml(cell.replace(/^["']|["']$/g, "").trim());
+      return cell.replace(/^["']|["']$/g, "").trim();
     });
   });
-  return { headers: rows.at(0), bodyRows: rows.slice(1), totalRows: lines.length - 1 };
+
+  var headers = allRows.at(0);
+  var dataRows = allRows.slice(1);
+  var chartData = null;
+
+  if (headers.length >= 2 && dataRows.length >= 2) {
+    var numericColIdx = -1;
+    for (var c = 1; c < headers.length; c++) {
+      var validNums = dataRows.filter(function(r) { return r.at(c) !== undefined && !isNaN(parseFloat(r.at(c))); });
+      if (validNums.length >= Math.min(2, dataRows.length)) {
+        numericColIdx = c;
+        break;
+      }
+    }
+    if (numericColIdx !== -1) {
+      var sliced = dataRows.slice(0, 16);
+      chartData = {
+        labels: sliced.map(function(r) { return r.at(0) || "Row"; }),
+        seriesLabel: headers.at(numericColIdx) || "Value",
+        values: sliced.map(function(r) {
+          var v = parseFloat(r.at(numericColIdx));
+          return isNaN(v) ? 0 : v;
+        })
+      };
+    }
+  }
+
+  return {
+    headers: headers,
+    bodyRows: dataRows.slice(0, 12),
+    totalRows: dataRows.length,
+    chartData: chartData
+  };
 }
 
 async function fetchEntityProfile(rawName) {
@@ -613,7 +707,7 @@ async function run180Search(query) {
   return cards.slice(0, 4);
 }
 /* =========================================================
-   3. MAXED INTELLIGENCE ENGINE (5! FIX, CALCULUS, DISCRETE & MATRIX)
+   3. MAXED INTELLIGENCE ENGINE (MATH, WEBGPU LOCAL AI & REASONING)
    ========================================================= */
 function isGenerativeImageRequest(rawText) {
   return /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|illustrate)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|artwork|illustration|drawing|wallpaper|portrait|scene)\s+(?:of|showing|with)?\s*/i.test((rawText || "").trim());
@@ -742,7 +836,8 @@ function solveQuickMathOrUnits(input) {
       return {
         title: n + "! (" + n + " Factorial)",
         lead: "**" + formatted + "**",
-        bullets: steps
+        bullets: steps,
+        reasoningSteps: new Array("Parsed factorial operator (!)", "Computed exact product from 1 to " + n)
       };
     }
   }
@@ -752,8 +847,7 @@ function solveQuickMathOrUnits(input) {
   if (combMatch && /[pc]/i.test(low.replace(/calculate/g, ""))) {
     var opToken = low.replace(/^(?:what\s+is\s+|calculate\s+)?\d+\s*/, "").replace(/\s*\d+$/, "");
     var isPerm = opToken.indexOf("p") !== -1;
-    var nVal = parseInt(combMatch.at(1), 10);
-    var rVal = parseInt(combMatch.at(2), 10);
+    var nVal = parseInt(combMatch.at(1), 10), rVal = parseInt(combMatch.at(2), 10);
     if (rVal >= 0 && rVal <= nVal && nVal <= 170) {
       var numF = factorialBigOrNum(nVal);
       var denF = isPerm ? factorialBigOrNum(nVal - rVal) : (factorialBigOrNum(rVal) * factorialBigOrNum(nVal - rVal));
@@ -762,11 +856,10 @@ function solveQuickMathOrUnits(input) {
       return {
         title: label,
         lead: "**" + resComb.toLocaleString("en-US") + "**",
-        bullets: new Array(
-          isPerm
-            ? "**Formula:** n! / (n − r)! = " + nVal + "! / " + (nVal - rVal) + "!"
-            : "**Formula:** n! / (r!(n − r)!) = " + nVal + "! / (" + rVal + "! × " + (nVal - rVal) + "!)"
-        )
+        bullets: new Array(isPerm
+          ? "**Formula:** n! / (n − r)! = " + nVal + "! / " + (nVal - rVal) + "!"
+          : "**Formula:** n! / (r!(n − r)!) = " + nVal + "! / (" + rVal + "! × " + (nVal - rVal) + "!)"),
+        reasoningSteps: new Array("Identified combinatorics parameters n = " + nVal + ", r = " + rVal, "Evaluated factorial ratio")
       };
     }
   }
@@ -785,10 +878,8 @@ function solveQuickMathOrUnits(input) {
         return {
           title: "Quadratic Roots: " + raw,
           lead: "**x = " + r1 + "** or **x = " + r2 + "**",
-          bullets: new Array(
-            "**Discriminant (Δ):** " + Number(disc.toFixed(6)) + " (two distinct real roots)",
-            "**Axis of symmetry:** x = " + Number((-qb / (2 * qa)).toFixed(6))
-          )
+          bullets: new Array("**Discriminant (Δ):** " + Number(disc.toFixed(6)) + " (two distinct real roots)", "**Axis of symmetry:** x = " + Number((-qb / (2 * qa)).toFixed(6))),
+          reasoningSteps: new Array("Extracted coefficients a=" + qa + ", b=" + qb + ", c=" + qc, "Computed discriminant Δ = b² − 4ac = " + Number(disc.toFixed(4)), "Applied quadratic formula")
         };
       } else if (disc === 0) {
         var r0 = Number((-qb / (2 * qa)).toFixed(6));
@@ -829,11 +920,12 @@ function solveQuickMathOrUnits(input) {
     return {
       title: "Derivative: d/dx (" + derivMatch.at(1).trim() + ")",
       lead: "**" + (dStrings.length ? dStrings.join(" ") : "0") + "**",
-      bullets: new Array("**Rule applied:** Power rule d/dx [axⁿ] = a·n·xⁿ⁻¹")
+      bullets: new Array("**Rule applied:** Power rule d/dx [axⁿ] = a·n·xⁿ⁻¹"),
+      reasoningSteps: new Array("Parsed " + pTerms.length + " polynomial terms", "Applied power rule term-by-term")
     };
   }
 
-  // 6. Definite & Indefinite Integral: "integrate x^2 from 0 to 3" or "integral of 3x^2 + 2x"
+  // 6. Definite Integral: "integrate x^2 from 0 to 3"
   var intDefMatch = low.match(/^(?:integrate|integral\s+of)\s+([0-9x^+\-.\s]+?)\s+from\s+(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/);
   if (intDefMatch) {
     var iTerms = parsePolynomialTerms(intDefMatch.at(1));
@@ -843,27 +935,8 @@ function solveQuickMathOrUnits(input) {
     return {
       title: "Definite Integral: ∫(" + intDefMatch.at(1).trim() + ") dx from " + lower + " to " + upper,
       lead: "**" + defVal.toLocaleString("en-US") + "**",
-      bullets: new Array("**Bounds:** F(" + upper + ") − F(" + lower + ") = " + defVal)
-    };
-  }
-
-  var intIndefMatch = low.match(/^(?:integrate|integral\s+of)\s+\(?([0-9x^+\-.\s]+)\)?$/);
-  if (intIndefMatch) {
-    var indTerms = parsePolynomialTerms(intIndefMatch.at(1));
-    var iStrings = new Array();
-    indTerms.forEach(function(term) {
-      if (term.coeff === 0) return;
-      var newE = Number((term.exp + 1).toFixed(6));
-      var newC = Number((term.coeff / newE).toFixed(6));
-      var prefix = newC >= 0 && iStrings.length > 0 ? "+ " : (newC < 0 ? "− " : "");
-      var absC = Math.abs(newC);
-      if (newE === 1) iStrings.push(prefix + (absC === 1 ? "" : absC) + "x");
-      else iStrings.push(prefix + (absC === 1 ? "" : absC) + "x^" + newE);
-    });
-    return {
-      title: "Indefinite Integral: ∫(" + intIndefMatch.at(1).trim() + ") dx",
-      lead: "**" + (iStrings.length ? iStrings.join(" ") + " + C" : "C") + "**",
-      bullets: new Array("**Rule applied:** Power rule ∫ axⁿ dx = (a / (n + 1))xⁿ⁺¹ + C")
+      bullets: new Array("**Bounds:** F(" + upper + ") − F(" + lower + ") = " + defVal),
+      reasoningSteps: new Array("Computed antiderivative F(x)", "Evaluated F(" + upper + ") − F(" + lower + ")")
     };
   }
 
@@ -902,14 +975,10 @@ function solveQuickMathOrUnits(input) {
   if (gcdLcmMatch) {
     var mode = gcdLcmMatch.at(1), v1 = parseInt(gcdLcmMatch.at(2), 10), v2 = parseInt(gcdLcmMatch.at(3), 10);
     var g = gcdTwo(v1, v2), l = g === 0 ? 0 : Math.abs(v1 * v2) / g;
-    return {
-      title: mode.toUpperCase() + "(" + v1 + ", " + v2 + ")",
-      lead: "**" + (mode === "lcm" ? l : g).toLocaleString("en-US") + "**",
-      bullets: new Array("**GCD:** " + g.toLocaleString("en-US") + " · **LCM:** " + l.toLocaleString("en-US"))
-    };
+    return { title: mode.toUpperCase() + "(" + v1 + ", " + v2 + ")", lead: "**" + (mode === "lcm" ? l : g).toLocaleString("en-US") + "**", bullets: new Array("**GCD:** " + g.toLocaleString("en-US") + " · **LCM:** " + l.toLocaleString("en-US")) };
   }
 
-  // 8. Statistics: Mean, Median, Variance & Standard Deviation
+  // 8. Statistics & Conversions
   var statsMatch = low.match(/^(?:stats|statistics|mean|median|average|std|stddev)\s*[:\s]+([0-9.,\s-]+)$/);
   if (statsMatch) {
     var nums = statsMatch.at(1).split(/[,\s]+/).map(Number).filter(function(v) { return !isNaN(v); }).sort(function(a, b) { return a - b; });
@@ -922,15 +991,11 @@ function solveQuickMathOrUnits(input) {
       return {
         title: "Statistical Summary (" + nums.length + " values)",
         lead: "Mean: **" + Number(mean.toFixed(4)) + "** · Median: **" + Number(median.toFixed(4)) + "**",
-        bullets: new Array(
-          "**Std Dev (σ):** " + Number(Math.sqrt(variance).toFixed(4)) + " · **Variance (σ²):** " + Number(variance.toFixed(4)),
-          "**Sum:** " + Number(sum.toFixed(4)) + " · **Min / Max:** " + nums.at(0) + " to " + nums.at(nums.length - 1)
-        )
+        bullets: new Array("**Std Dev (σ):** " + Number(Math.sqrt(variance).toFixed(4)) + " · **Variance (σ²):** " + Number(variance.toFixed(4)), "**Sum:** " + Number(sum.toFixed(4)) + " · **Min / Max:** " + nums.at(0) + " to " + nums.at(nums.length - 1))
       };
     }
   }
 
-  // 9. Unit, Temperature & Number Base Conversions
   var baseMatch = low.match(/^(?:convert\s+)?(\d+)\s+(?:to|in)\s+(hex|hexadecimal|binary|bin|octal)$/);
   if (baseMatch) {
     var dec = parseInt(baseMatch.at(1), 10), targetBase = baseMatch.at(2);
@@ -955,7 +1020,7 @@ function solveQuickMathOrUnits(input) {
     if (conv !== null) return { title: uVal + " " + unitMatch.at(2) + " to " + unitMatch.at(3), lead: "**" + Number(conv.toFixed(4)).toLocaleString("en-US") + " " + unitMatch.at(3) + "**" };
   }
 
-  // 10. Compound Scientific & Inline Factorial Expressions (e.g. "5! + 3!", "sqrt(144) * 2")
+  // 9. Compound Scientific & Inline Factorial Expressions
   var expr = low
     .replace(/^(?:what\s+is|calculate|compute|solve|evaluate)\s+/g, "")
     .replace(/(\d+)\s*!/g, function(_, num) {
@@ -979,6 +1044,34 @@ function solveQuickMathOrUnits(input) {
   }
   return null;
 }
+
+/* Optional In-Browser WebGPU Local LLM Pipeline (Transformers.js) */
+var webGpuGenerator = null;
+async function tryWebGpuLocalCompletion(promptText) {
+  if (!aiState.webGpuOn) return null;
+  try {
+    if (!webGpuGenerator) {
+      var mod = await import("https://jsdelivr.net");
+      var deviceType = (typeof navigator !== "undefined" && navigator.gpu) ? "webgpu" : "wasm";
+      webGpuGenerator = await mod.pipeline("text-generation", "HuggingFaceTB/SmolLM2-135M-Instruct", { device: deviceType });
+    }
+    var out = await webGpuGenerator(
+      new Array(
+        { role: "system", content: "You are 180 AI v1.04 running locally in the browser. Give a concise, helpful answer." },
+        { role: "user", content: promptText }
+      ),
+      { max_new_tokens: 180, temperature: 0.4 }
+    );
+    if (out && out.at(0) && out.at(0).generated_text) {
+      var msgs = out.at(0).generated_text;
+      var lastMsg = Array.isArray(msgs) ? msgs.at(msgs.length - 1) : null;
+      return lastMsg && lastMsg.content ? lastMsg.content.trim() : null;
+    }
+  } catch (e) {
+    return null;
+  }
+  return null;
+}
 function generateCodeBlockForQuery(low) {
   if (low.indexOf("javascript") !== -1 || low.indexOf("js") !== -1 || low.indexOf("function") !== -1) {
     return {
@@ -990,13 +1083,13 @@ function generateCodeBlockForQuery(low) {
   if (low.indexOf("python") !== -1) {
     return {
       lang: "Python",
-      code: "def analyze_document(text: str) -> dict:\n    words = text.split()\n    return {'word_count': len(words), 'preview': ' '.join(words[:12])}\n\nif __name__ == '__main__':\n    print(analyze_document('180 AI v1.03 synthesis engine'))"
+      code: "def analyze_document(text: str) -> dict:\n    words = text.split()\n    return {'word_count': len(words), 'preview': ' '.join(words[:12])}\n\nif __name__ == '__main__':\n    print(analyze_document('180 AI v1.04 synthesis engine'))"
     };
   }
   return {
     lang: "HTML / CSS / JS",
     runnable: true,
-    code: '<div style="font-family:-apple-system,system-ui,sans-serif;padding:24px;text-align:center;">\n  <h3 id="val" style="margin:0 0 12px;font-size:28px;">0</h3>\n  <button onclick="document.getElementById(\'val\').textContent++" style="padding:7px 16px;border-radius:6px;border:none;background:#007aff;color:#fff;font-weight:600;cursor:pointer;">Increment +1</button>\n</div>'
+    code: '<div style="font-family:system-ui,sans-serif;padding:24px;text-align:center;">\n  <h3 id="val" style="margin:0 0 12px;font-size:28px;">0</h3>\n  <button onclick="document.getElementById(\'val\').textContent++" style="padding:7px 16px;border-radius:7px;border:none;background:#007aff;color:#fff;font-weight:600;cursor:pointer;">Increment +1</button>\n</div>'
   };
 }
 
@@ -1009,7 +1102,7 @@ async function tryOptionalByokCompletion(promptText) {
       body: JSON.stringify({
         model: "gpt-4o-mini",
         messages: new Array(
-          { role: "system", content: "You are 180 AI v1.03 by 180 Digital, Co. Be concise, accurate, and clear." + (aiState.toneInstruction ? " " + aiState.toneInstruction : "") },
+          { role: "system", content: "You are 180 AI v1.04 by 180 Digital, Co. Be concise, accurate, and clear." + (aiState.toneInstruction ? " " + aiState.toneInstruction : "") },
           { role: "user", content: promptText }
         )
       })
@@ -1033,8 +1126,15 @@ async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
     }
     var fileText = attachmentObj.textContent || "";
     if (threadObj) { threadObj.lastTopic = attachmentObj.name; threadObj.lastContextText = fileText; }
-    var csvGrid = /\.csv$/i.test(attachmentObj.name) ? parseCsvToGrid(fileText) : null;
-    if (csvGrid) return { title: "CSV Data — " + attachmentObj.name, lead: "Parsed **" + csvGrid.totalRows + " rows** and **" + csvGrid.headers.length + " columns** locally.", csvGrid: csvGrid };
+    var csvParsed = /\.csv$/i.test(attachmentObj.name) ? parseCsvToGridAndChart(fileText) : null;
+    if (csvParsed) {
+      return {
+        title: "CSV Data — " + attachmentObj.name,
+        lead: "Parsed **" + csvParsed.totalRows + " rows** and **" + csvParsed.headers.length + " columns** locally" + (csvParsed.chartData ? " with automatic numeric chart:" : ":"),
+        csvGrid: csvParsed,
+        reasoningSteps: new Array("Parsed CSV delimiter structure", "Detected " + csvParsed.headers.length + " columns across " + csvParsed.totalRows + " rows", csvParsed.chartData ? "Plotted numeric series: " + csvParsed.chartData.seriesLabel : "Rendered structured preview table")
+      };
+    }
     var summaryPoints = summarizeBlockOfText(fileText);
     return { title: "Document — " + attachmentObj.name, lead: "Analyzed **" + attachmentObj.name + "** locally:", bullets: Array.isArray(summaryPoints) ? summaryPoints : new Array(summaryPoints) };
   }
@@ -1048,7 +1148,14 @@ async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
   }
 
   var mathResult = solveQuickMathOrUnits(q);
-  if (mathResult) return { title: mathResult.title, lead: mathResult.lead, bullets: mathResult.bullets || new Array() };
+  if (mathResult) {
+    return {
+      title: mathResult.title,
+      lead: mathResult.lead,
+      bullets: mathResult.bullets || new Array(),
+      reasoningSteps: mathResult.reasoningSteps || new Array()
+    };
+  }
 
   if (isGenerativeImageRequest(q)) {
     return { title: q, lead: "Generated image preview:", generatedImage: { url: buildPollinationsImageUrl(q), prompt: q } };
@@ -1064,6 +1171,7 @@ async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
       title: pA.title + " vs. " + pB.title,
       lead: toneNote ? "(" + toneNote + ")" : "",
       verdict: buildOpinionVerdict(pA, pB),
+      reasoningSteps: new Array("Resolved entity A: " + pA.properName, "Resolved entity B: " + pB.properName, "Synthesized attribute matrix & comparative takeaway"),
       tableData: {
         colA: pA.title, colB: pB.title,
         rows: new Array(
@@ -1101,7 +1209,7 @@ async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
   }
 
   if (low.indexOf("weather") !== -1) {
-    var city = q.replace(/weather\s*(in|for)?/gi, "").replace(/[?]/g, "").trim() || aiState.detectedCity || "New York, NY";
+    var city = q.replace(/weather\s*(in|for)?/gi, "").replace(/[?]/g, "").trim() || aiState.detectedCity || "Queens, NY";
     var geo = await getJsonFast(u(["geocoding-api", "open-meteo", "com"], ["v1", "search"]) + "?name=" + encodeURIComponent(city) + "&count=1", 3200);
     if (geo && geo.results && geo.results.length) {
       var loc = geo.results.at(0);
@@ -1114,6 +1222,17 @@ async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
   if (byokText) {
     var webCardsByok = aiState.webSearchOn !== false ? await run180Search(extractCoreSubject(q)) : new Array();
     return { title: q, lead: byokText, sources: webCardsByok };
+  }
+
+  var gpuText = await tryWebGpuLocalCompletion(q);
+  if (gpuText) {
+    var webCardsGpu = aiState.webSearchOn !== false ? await run180Search(extractCoreSubject(q)) : new Array();
+    return {
+      title: q,
+      lead: gpuText,
+      sources: webCardsGpu,
+      reasoningSteps: new Array("Executed local in-browser WebGPU / WASM neural inference", aiState.webSearchOn !== false ? "Grounded with 180 Search web sources" : "Offline local mode")
+    };
   }
 
   var coreSubject = extractCoreSubject(q);
@@ -1152,6 +1271,12 @@ async function generate180AiResponse(promptText, threadObj, attachmentObj) {
         title: (r1.title || parts.at(0)) + " + " + (r2.title || parts.at(1)),
         lead: "Multi-step synthesis:",
         bullets: combinedBullets,
+        reasoningSteps: new Array(
+          "Decomposed compound query into 2 parallel sub-tasks",
+          "Sub-task 1: " + parts.at(0).trim(),
+          "Sub-task 2: " + parts.at(1).trim(),
+          "Merged verified findings into unified card"
+        ),
         sources: (r1.sources || new Array()).concat(r2.sources || new Array()).slice(0, 4)
       };
     }
@@ -1160,7 +1285,7 @@ async function generate180AiResponse(promptText, threadObj, attachmentObj) {
 }
 
 /* =========================================================
-   4. RENDER TURN CARDS, CODE RUNNER & RELEASE NOTES
+   4. RENDER TURN CARDS, CHART.JS, SANDBOX, TTS & RELEASE NOTES
    ========================================================= */
 function formatRichText(str) {
   return escapeHtml(str)
@@ -1202,6 +1327,11 @@ function renderFeed() {
     var html = '<div class="turn-query-badge">' + formatRichText(item.rawQuery) + '</div>' +
       '<h2 class="turn-heading">' + formatRichText(item.title || item.rawQuery) + '</h2>';
 
+    if (Array.isArray(item.reasoningSteps) && item.reasoningSteps.length) {
+      html += '<details class="reasoning-accordion"><summary>Thinking / Sub-tasks (' + item.reasoningSteps.length + ' steps)</summary>' +
+        '<ol class="reasoning-steps">' + item.reasoningSteps.map(function(st) { return "<li>" + formatRichText(st) + "</li>"; }).join("") + '</ol></details>';
+    }
+
     if (item.lead) html += '<p class="turn-prose">' + formatRichText(item.lead) + '</p>';
     if (item.verdict) html += '<div class="turn-verdict">' + formatRichText(item.verdict) + '</div>';
 
@@ -1214,6 +1344,9 @@ function renderFeed() {
     }
 
     if (item.csvGrid) {
+      if (item.csvGrid.chartData) {
+        html += '<div class="csv-chart-box"><canvas class="csv-chart-canvas"></canvas></div>';
+      }
       html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr>' +
         item.csvGrid.headers.map(function(h) { return "<th>" + escapeHtml(h) + "</th>"; }).join("") +
         '</tr></thead><tbody>' +
@@ -1252,12 +1385,36 @@ function renderFeed() {
     }
 
     html += '<div class="turn-actions">' +
+      '<button type="button" class="mini-pill speak-btn" title="Read response aloud">Read Aloud</button>' +
       '<button type="button" class="mini-pill copy-btn">Copy</button>' +
       '<button type="button" class="mini-pill regen-btn">Regenerate</button>' +
       '<button type="button" class="mini-pill pin-btn">Pin</button>' +
     '</div>';
 
     block.innerHTML = html;
+
+    if (item.csvGrid && item.csvGrid.chartData && typeof window.Chart === "function") {
+      var canvasEl = block.querySelector(".csv-chart-canvas");
+      if (canvasEl) {
+        new window.Chart(canvasEl, {
+          type: "bar",
+          data: {
+            labels: item.csvGrid.chartData.labels,
+            datasets: new Array({
+              label: item.csvGrid.chartData.seriesLabel,
+              data: item.csvGrid.chartData.values,
+              backgroundColor: "rgba(0, 122, 255, 0.78)",
+              borderRadius: 6
+            })
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: true } }
+          }
+        });
+      }
+    }
 
     block.querySelectorAll(".chip-btn").forEach(function(cBtn) {
       cBtn.onclick = function() { executePrompt(cBtn.getAttribute("data-chip")); };
@@ -1297,6 +1454,23 @@ function renderFeed() {
         navigator.clipboard.writeText(item.codeObj.code);
         codeCopyBtn.textContent = "Copied";
         setTimeout(function() { codeCopyBtn.textContent = "Copy code"; }, 1200);
+      };
+    }
+
+    var speakBtn = block.querySelector(".speak-btn");
+    if (speakBtn) {
+      speakBtn.onclick = function() {
+        if (!("speechSynthesis" in window)) return;
+        if (window.speechSynthesis.speaking) {
+          window.speechSynthesis.cancel();
+          speakBtn.textContent = "Read Aloud";
+          return;
+        }
+        var textToRead = [item.title, item.lead, item.verdict].concat(item.bullets || new Array()).filter(Boolean).join(". ").replace(/\*/g, "");
+        var utter = new SpeechSynthesisUtterance(textToRead);
+        utter.onend = function() { speakBtn.textContent = "Read Aloud"; };
+        speakBtn.textContent = "Stop Audio";
+        window.speechSynthesis.speak(utter);
       };
     }
 
@@ -1360,7 +1534,7 @@ async function executePrompt(rawText) {
   var col = document.getElementById("messagesColumn");
   var pending = document.createElement("article");
   pending.className = "turn-block";
-  pending.innerHTML = '<div class="turn-query-badge">' + formatRichText(displayQuery) + '</div><p class="turn-prose" style="color:var(--text-tertiary);">Working...</p>';
+  pending.innerHTML = '<div class="turn-query-badge">' + formatRichText(displayQuery) + '</div><p class="turn-prose" style="color:var(--text-tertiary);">' + (aiState.webGpuOn ? "Running WebGPU local model..." : "Working...") + '</p>';
   col.appendChild(pending);
 
   var scrollEl = document.getElementById("feedScroll");
@@ -1376,12 +1550,16 @@ async function executePrompt(rawText) {
 }
 
 /* =========================================================
-   5. OFFICIAL RELEASE NOTES (v1.03 — DEC 24, 2026) & LISTENERS
+   5. RELEASE NOTES (v1.04 — DEC 30, 2026) & EVENT LISTENERS
    ========================================================= */
 var majorReleases = new Array(
   {
+    ver: "v1.04 (December 30, 2026)",
+    desc: "Added live Engine Status Pill (Local Mode / WebGPU Local AI / API Connected), optional in-browser WebGPU local LLM toggle, collapsible Thinking / Sub-tasks reasoning accordion, automatic Chart.js bar charts & table previews for uploaded CSVs, full JSON backup Import/Export, sessionStorage API key safeguards with Clear Key, custom Favorite prompt shortcuts with hover tooltips, Read Aloud (speechSynthesis) playback, and rounded typography."
+  },
+  {
     ver: "v1.03 (December 24, 2026)",
-    desc: "Critical math parser fix preserving trailing factorials (5! = 120, 0! = 1, BigInt up to 1000!) plus a ceiling-breaking symbolic & discrete math engine: permutations/combinations (nPr/nCr), polynomial derivatives & definite integrals, primality & GCD/LCM solvers, standard deviation/variance statistics, base/unit conversions, full HTML/CSV escaping, Escape key sheet dismissal, live 1-second location clock, and a native macOS desktop UI."
+    desc: "Critical math parser fix preserving trailing factorials (5! = 120, 0! = 1, BigInt up to 1000!) plus symbolic & discrete math solvers (nPr/nCr, polynomial derivatives & definite integrals, primality, GCD/LCM, statistics, unit/base conversions) and live 1-second location clock."
   },
   {
     ver: "v1.02 (2026)",
@@ -1481,6 +1659,49 @@ document.getElementById("exportThreadBtn").onclick = function() {
   link.click();
 };
 
+/* Full JSON Backup Export & Import */
+document.getElementById("exportJsonBtn").onclick = function() {
+  var backupPayload = {
+    version: "1.04",
+    exportedAt: new Date().toISOString(),
+    threads: aiState.threads,
+    pinned: aiState.pinned,
+    customShortcuts: aiState.customShortcuts
+  };
+  var blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: "application/json;charset=utf-8" });
+  var link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "180-ai-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  link.click();
+};
+
+var importJsonInp = document.getElementById("importJsonInput");
+document.getElementById("importJsonBtn").onclick = function() { if (importJsonInp) importJsonInp.click(); };
+if (importJsonInp) {
+  importJsonInp.onchange = function(e) {
+    var file = e.target.files && e.target.files.at(0);
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      try {
+        var data = JSON.parse(String(ev.target.result || "{}"));
+        if (Array.isArray(data.threads) && data.threads.length) {
+          aiState.threads = data.threads;
+          aiState.activeThreadId = data.threads.at(0).id;
+        }
+        if (Array.isArray(data.pinned)) aiState.pinned = data.pinned;
+        if (Array.isArray(data.customShortcuts)) aiState.customShortcuts = data.customShortcuts;
+        saveAiState();
+        renderCustomShortcuts();
+        renderSidebar();
+        renderFeed();
+      } catch (err) {}
+    };
+    reader.readAsText(file);
+    importJsonInp.value = "";
+  };
+}
+
 var mobileMenuBtn = document.getElementById("mobileMenuBtn");
 var workspaceRail = document.getElementById("workspaceRail");
 var sidebarBackdrop = document.getElementById("sidebarBackdrop");
@@ -1493,6 +1714,7 @@ if (mobileMenuBtn) {
 if (sidebarBackdrop) sidebarBackdrop.onclick = closeMobileRail;
 
 document.getElementById("webSearchCheck").onchange = function() { aiState.webSearchOn = Boolean(this.checked); saveAiState(); };
+document.getElementById("webGpuCheck").onchange = function() { aiState.webGpuOn = Boolean(this.checked); updateEngineStatusPill(); };
 document.getElementById("betaMultiStepCheck").onchange = function() { aiState.betaMultiStep = Boolean(this.checked); saveAiState(); };
 document.getElementById("betaChipsCheck").onchange = function() { aiState.betaChips = Boolean(this.checked); saveAiState(); };
 
@@ -1518,6 +1740,29 @@ document.querySelectorAll("#cursorSelector button").forEach(function(btn) {
 
 document.getElementById("toneInput").oninput = function() { aiState.toneInstruction = this.value; saveAiState(); };
 document.getElementById("byokInput").oninput = function() { aiState.byokKey = this.value; saveAiState(); };
+document.getElementById("clearKeyBtn").onclick = function() {
+  aiState.byokKey = "";
+  var byokInp = document.getElementById("byokInput");
+  if (byokInp) byokInp.value = "";
+  saveAiState();
+};
+
+/* Custom Favorite Prompt Shortcut Modal */
+var shortcutModal = document.getElementById("shortcutModal");
+document.getElementById("addShortcutBtn").onclick = function() { if (shortcutModal) shortcutModal.classList.add("open"); };
+document.getElementById("closeShortcutBtn").onclick = function() { if (shortcutModal) shortcutModal.classList.remove("open"); };
+document.getElementById("shortcutForm").onsubmit = function(e) {
+  e.preventDefault();
+  var badge = document.getElementById("shortcutBadgeInput").value.trim() || "★";
+  var name = document.getElementById("shortcutNameInput").value.trim();
+  var prompt = document.getElementById("shortcutPromptInput").value.trim();
+  if (!name || !prompt) return;
+  aiState.customShortcuts.push({ badge: badge, name: name, prompt: prompt });
+  saveAiState();
+  renderCustomShortcuts();
+  this.reset();
+  shortcutModal.classList.remove("open");
+};
 
 var releasesModal = document.getElementById("releasesModal");
 document.getElementById("releasesBtn").onclick = function() { closeMobileRail(); releasesModal.classList.add("open"); };
@@ -1554,6 +1799,18 @@ function renderJumpList(filterText) {
       row.onclick = function() {
         jumpModal.classList.remove("open");
         executePrompt(p.query);
+      };
+      jumpResults.appendChild(row);
+    }
+  });
+  (aiState.customShortcuts || new Array()).forEach(function(sc) {
+    if (!q || sc.name.toLowerCase().indexOf(q) !== -1 || sc.prompt.toLowerCase().indexOf(q) !== -1) {
+      var row = document.createElement("div");
+      row.className = "rail-item";
+      row.innerHTML = '<span class="rail-item-title">Shortcut: ' + escapeHtml(sc.name) + ' (' + escapeHtml(sc.prompt) + ')</span>';
+      row.onclick = function() {
+        jumpModal.classList.remove("open");
+        executePrompt(sc.prompt);
       };
       jumpResults.appendChild(row);
     }
@@ -1598,8 +1855,10 @@ document.getElementById("resetStorageBtn").onclick = function() {
   aiState.user = null;
   aiState.threads = new Array();
   aiState.pinned = new Array();
+  aiState.customShortcuts = new Array();
   aiState.activeThreadId = null;
   saveAiState();
+  renderCustomShortcuts();
   syncProfileUI();
   createNewThread();
   profileModal.classList.remove("open");
@@ -1624,83 +1883,8 @@ if (SpeechRec && voiceBtn) {
 }
 
 applyAppearance();
+renderCustomShortcuts();
 getActiveThread();
 renderSidebar();
 renderFeed();
 resolveUserLocationLabel();
-
-/* =========================================================
-   6. UNIVERSAL CROSS-OS TASKBAR, SEELEN UI & PWA ICON SYNC
-   ========================================================= */
-(function syncCrossOsTaskbarIcons() {
-  try {
-    function draw180IconPng(size) {
-      var canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      var ctx = canvas.getContext("2d");
-      if (!ctx) return "";
-
-      var r = Math.round(size * 0.22);
-      ctx.fillStyle = "#007aff";
-      ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.lineTo(size - r, 0);
-      ctx.quadraticCurveTo(size, 0, size, r);
-      ctx.lineTo(size, size - r);
-      ctx.quadraticCurveTo(size, size, size - r, size);
-      ctx.lineTo(r, size);
-      ctx.quadraticCurveTo(0, size, 0, size - r);
-      ctx.lineTo(0, r);
-      ctx.quadraticCurveTo(0, 0, r, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      var cx = size * 0.5;
-      var cy = size * 0.65;
-      var radius = size * 0.30;
-
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = Math.max(3, Math.round(size * 0.095));
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, Math.PI, 0, false);
-      ctx.stroke();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(2, size * 0.075), 0, Math.PI * 2);
-      ctx.fill();
-
-      return canvas.toDataURL("image/png");
-    }
-
-    var png64 = draw180IconPng(64);
-    var png512 = draw180IconPng(512);
-
-    var pngLink = document.getElementById("dynamicFaviconPng");
-    if (pngLink && png64) pngLink.href = png64;
-
-    var touchLink = document.getElementById("dynamicTouchIcon");
-    if (touchLink && png512) touchLink.href = png512;
-
-    var manifestLink = document.querySelector('link[rel="manifest"]');
-    if (manifestLink && png512) {
-      var dynamicManifest = {
-        name: "180 AI — 180 Digital, Co.",
-        short_name: "180 AI",
-        start_url: location.href,
-        display: "standalone",
-        background_color: "#f8f8fa",
-        theme_color: "#007aff",
-        icons: [
-          { src: png64, sizes: "64x64", type: "image/png" },
-          { src: png512, sizes: "192x192", type: "image/png" },
-          { src: png512, sizes: "512x512", type: "image/png" }
-        ]
-      };
-      var mBlob = new Blob([JSON.stringify(dynamicManifest)], { type: "application/manifest+json" });
-      manifestLink.href = URL.createObjectURL(mBlob);
-    }
-  } catch (e) {}
-})();
