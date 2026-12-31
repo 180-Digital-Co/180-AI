@@ -1,5 +1,5 @@
-var CACHE_NAME = "180-ai-v104";
-var CORE_ASSETS = [
+const CACHE_NAME = "180-ai-helix-v1";
+const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
@@ -7,43 +7,35 @@ var CORE_ASSETS = [
   "./manifest.json"
 ];
 
-self.addEventListener("install", function(event) {
+self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(CORE_ASSETS);
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
   );
   self.skipWaiting();
 });
 
-self.addEventListener("activate", function(event) {
+self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then(function(keys) {
-      return Promise.all(
+    caches.keys().then((keys) =>
+      Promise.all(
         keys
-          .filter(function(key) { return key !== CACHE_NAME; })
-          .map(function(key) { return caches.delete(key); })
-      );
-    })
+          .filter((key) => key !== CACHE_NAME)
+          .map((oldKey) => caches.delete(oldKey))
+      )
+    )
   );
   self.clients.claim();
 });
 
-self.addEventListener("fetch", function(event) {
+self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   event.respondWith(
     fetch(event.request)
-      .then(function(networkResponse) {
-        if (networkResponse && networkResponse.status === 200 && event.request.url.startsWith(self.location.origin)) {
-          var cloned = networkResponse.clone();
-          caches.open(CACHE_NAME).then(function(cache) {
-            cache.put(event.request, cloned);
-          });
-        }
-        return networkResponse;
+      .then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        return response;
       })
-      .catch(function() {
-        return caches.match(event.request);
-      })
+      .catch(() => caches.match(event.request))
   );
 });
