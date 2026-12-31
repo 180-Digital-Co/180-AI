@@ -1,9 +1,11 @@
-var STORAGE_KEY = "180_ai_official_v104";
-var SESSION_KEY_STORAGE = "180_ai_session_api_key";
+var CURRENT_CODENAME = "Project Helix";
+var STORAGE_KEY = "180_ai_project_helix_v2";
+var SESSION_KEY_STORAGE = "180_ai_session_key";
 
 var aiState = {
-  theme: "theme-soft",
+  theme: "theme-dark",
   cursorStyle: "default",
+  sidebarCollapsed: false,
   webSearchOn: true,
   webGpuOn: false,
   betaMultiStep: true,
@@ -25,10 +27,11 @@ try {
 } catch (e) {}
 
 try {
-  var rawSaved = localStorage.getItem(STORAGE_KEY);
+  var rawSaved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("180_ai_project_helix_v1");
   if (rawSaved) {
     var parsed = JSON.parse(rawSaved);
     if (parsed) {
+      if (typeof parsed.sidebarCollapsed === "boolean") aiState.sidebarCollapsed = parsed.sidebarCollapsed;
       if (typeof parsed.betaMultiStep === "boolean") aiState.betaMultiStep = parsed.betaMultiStep;
       if (typeof parsed.betaChips === "boolean") aiState.betaChips = parsed.betaChips;
       if (typeof parsed.webSearchOn === "boolean") aiState.webSearchOn = parsed.webSearchOn;
@@ -59,8 +62,10 @@ function saveAiState() {
   try {
     if (aiState.user && aiState.user.name) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        codename: CURRENT_CODENAME,
         theme: aiState.theme,
         cursorStyle: aiState.cursorStyle,
+        sidebarCollapsed: aiState.sidebarCollapsed,
         webSearchOn: aiState.webSearchOn,
         betaMultiStep: aiState.betaMultiStep,
         betaChips: aiState.betaChips,
@@ -105,23 +110,54 @@ async function getJsonFast(url, timeoutMs) {
 }
 
 /* =========================================================
-   0. LIVE ENGINE STATUS PILL, CLOCK & LOCATION GREETING
+   0. RETRACTABLE SIDEBAR, ENGINE STATUS & LIVE LOCATION CLOCK
    ========================================================= */
+function applySidebarState() {
+  var rail = document.getElementById("workspaceRail");
+  if (!rail) return;
+  if (window.innerWidth > 820) {
+    rail.classList.toggle("is-collapsed", Boolean(aiState.sidebarCollapsed));
+    rail.classList.remove("open");
+    var back = document.getElementById("sidebarBackdrop");
+    if (back) back.classList.remove("open");
+  }
+}
+
+function toggleSidebar() {
+  var rail = document.getElementById("workspaceRail");
+  var back = document.getElementById("sidebarBackdrop");
+  if (!rail) return;
+
+  if (window.innerWidth <= 820) {
+    var opening = !rail.classList.contains("open");
+    rail.classList.toggle("open", opening);
+    if (back) back.classList.toggle("open", opening);
+  } else {
+    aiState.sidebarCollapsed = !aiState.sidebarCollapsed;
+    rail.classList.toggle("is-collapsed", aiState.sidebarCollapsed);
+    saveAiState();
+  }
+}
+
+function closeMobileRail() {
+  var rail = document.getElementById("workspaceRail");
+  var back = document.getElementById("sidebarBackdrop");
+  if (rail) rail.classList.remove("open");
+  if (back) back.classList.remove("open");
+}
+
 function updateEngineStatusPill() {
   var pill = document.getElementById("engineStatusPill");
   if (!pill) return;
-  pill.classList.remove("is-api", "is-webgpu");
   if (aiState.byokKey && aiState.byokKey.trim()) {
     pill.textContent = "API Connected";
-    pill.classList.add("is-api");
-    pill.title = "Connected via sessionStorage API key";
+    pill.style.color = "var(--green)";
   } else if (aiState.webGpuOn) {
-    pill.textContent = "WebGPU Local AI";
-    pill.classList.add("is-webgpu");
-    pill.title = "In-browser WebGPU local neural runtime active";
+    pill.textContent = "WebGPU Local";
+    pill.style.color = "var(--raycast-coral)";
   } else {
     pill.textContent = "Local Mode";
-    pill.title = "Built-in symbolic math & 180 Search engine (zero API key required)";
+    pill.style.color = "var(--text-muted)";
   }
 }
 
@@ -158,10 +194,8 @@ function updateLiveGreetingAndClock() {
   }
 }
 
-async function resolveUserLocationLabel() {
+async function resolveUserLocation() {
   updateLiveGreetingAndClock();
-  if (aiState.detectedCity) return;
-
   if (typeof navigator !== "undefined" && navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       async function(pos) {
@@ -206,10 +240,7 @@ function cleanWikiText(raw) {
 }
 
 function cleanCategoryLabel(desc) {
-  return (desc || "")
-    .replace(/\s*\([^)]*\)/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (desc || "").replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
 }
 
 function resolveCoreferences(rawQuery, threadObj) {
@@ -233,15 +264,8 @@ function extractCoreSubject(rawQuery) {
 }
 
 /* =========================================================
-   1. SIDEBAR, CUSTOM PROMPT SHORTCUTS, THREADS & PROFILE
+   1. FAVORITES TILES, THREADS & LOCAL STORAGE
    ========================================================= */
-function closeMobileRail() {
-  var rail = document.getElementById("workspaceRail");
-  var back = document.getElementById("sidebarBackdrop");
-  if (rail) rail.classList.remove("open");
-  if (back) back.classList.remove("open");
-}
-
 function renderCustomShortcuts() {
   var slot = document.getElementById("customFavoritesSlot");
   if (!slot) return;
@@ -249,23 +273,19 @@ function renderCustomShortcuts() {
   (aiState.customShortcuts || new Array()).forEach(function(sc, idx) {
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "fav-item";
-    btn.title = "Prompt: " + sc.prompt;
+    btn.className = "fav-tile";
+    btn.title = sc.prompt;
     btn.innerHTML =
-      '<span class="fav-squircle">' + escapeHtml(sc.badge || "★") + '</span>' +
-      '<span class="fav-name">' + escapeHtml(sc.name || "Custom") + '</span>' +
-      '<span class="fav-remove-badge" title="Remove shortcut">&times;</span>';
+      '<span class="fav-box">' + escapeHtml(sc.badge || "★") + '</span>' +
+      '<span class="fav-label">' + escapeHtml(sc.name || "Custom") + '</span>';
 
-    btn.onclick = function(e) {
-      if (e.target && e.target.classList.contains("fav-remove-badge")) {
-        e.stopPropagation();
-        aiState.customShortcuts.splice(idx, 1);
-        saveAiState();
-        renderCustomShortcuts();
-        return;
-      }
-      executePrompt(sc.prompt);
+    btn.oncontextmenu = function(e) {
+      e.preventDefault();
+      aiState.customShortcuts.splice(idx, 1);
+      saveAiState();
+      renderCustomShortcuts();
     };
+    btn.onclick = function() { executePrompt(sc.prompt); };
     slot.appendChild(btn);
   });
 }
@@ -316,11 +336,11 @@ function applyCursor() {
   if (style === "dot") {
     cur.style.width = "10px";
     cur.style.height = "10px";
-    cur.style.background = "var(--sys-blue)";
+    cur.style.background = "var(--raycast-coral)";
   } else if (style === "ring") {
     cur.style.width = "24px";
     cur.style.height = "24px";
-    cur.style.border = "2px solid var(--sys-blue)";
+    cur.style.border = "2px solid var(--raycast-coral)";
   }
 }
 
@@ -333,10 +353,10 @@ document.addEventListener("mousemove", function(e) {
 });
 
 function applyAppearance() {
-  new Array("theme-soft", "theme-light", "theme-dark", "theme-warm").forEach(function(t) {
+  new Array("theme-light", "theme-dark").forEach(function(t) {
     document.body.classList.remove(t);
   });
-  document.body.classList.add(aiState.theme || "theme-soft");
+  document.body.classList.add(aiState.theme || "theme-dark");
 
   document.querySelectorAll("#themeSelector button").forEach(function(b) {
     b.classList.toggle("active", b.getAttribute("data-theme") === aiState.theme);
@@ -357,6 +377,7 @@ function applyAppearance() {
   if (cMulti) cMulti.checked = aiState.betaMultiStep !== false;
   if (cChips) cChips.checked = aiState.betaChips !== false;
 
+  applySidebarState();
   updateEngineStatusPill();
   syncProfileUI();
   applyCursor();
@@ -372,7 +393,7 @@ function renderAttachmentBar() {
     return;
   }
   bar.hidden = false;
-  bar.innerHTML = '<span>Attached: <strong>' + escapeHtml(att.name) + '</strong></span><button type="button" title="Remove">&times;</button>';
+  bar.innerHTML = '<span>' + escapeHtml(att.name) + '</span><button type="button" style="margin-left:4px;font-weight:700;">&times;</button>';
   bar.querySelector("button").onclick = function() {
     aiState.pendingAttachment = null;
     renderAttachmentBar();
@@ -385,6 +406,7 @@ function createNewThread(initialQuery) {
     title: "New thread",
     lastTopic: "",
     lastContextText: "",
+    lastComparisonVerdict: "",
     lastSections: new Array(),
     entries: new Array()
   };
@@ -469,7 +491,7 @@ function renderSidebar() {
   if (pinEl) {
     pinEl.innerHTML = "";
     if (!Array.isArray(aiState.pinned) || !aiState.pinned.length) {
-      pinEl.innerHTML = '<div class="empty-hint">No pinned items</div>';
+      pinEl.innerHTML = '<div class="muted-note">No pinned items</div>';
     } else {
       aiState.pinned.forEach(function(item, idx) {
         var row = document.createElement("div");
@@ -503,264 +525,8 @@ function renderSidebar() {
 }
 
 /* =========================================================
-   2. ENCYCLOPEDIA PROFILE, CSV CHART EXTRACTION & 180 SEARCH
+   2. PROJECT HELIX: 2D FUNCTION PLOTTER & SYMBOLIC CALCULUS ENGINE
    ========================================================= */
-function parseWikiSections(rawExtract) {
-  var parts = (rawExtract || "").split(/\n==+\s*([^=]+?)\s*==+\n/);
-  var sections = new Array();
-  if (parts.at(0)) sections.push({ heading: "Overview", body: cleanWikiText(parts.at(0)) });
-  for (var i = 1; i < parts.length; i += 2) {
-    var h = (parts.at(i) || "").trim();
-    var b = cleanWikiText(parts.at(i + 1) || "");
-    if (h && b && !/^(references|external links|see also|further reading|notes)$/i.test(h)) {
-      sections.push({ heading: h, body: b });
-    }
-  }
-  return sections;
-}
-
-function parseCsvToGridAndChart(csvText) {
-  var lines = (csvText || "").trim().split(/\r?\n/).filter(Boolean);
-  if (lines.length < 2) return null;
-  var allRows = lines.map(function(line) {
-    var cells = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(",");
-    return cells.map(function(cell) {
-      return cell.replace(/^["']|["']$/g, "").trim();
-    });
-  });
-
-  var headers = allRows.at(0);
-  var dataRows = allRows.slice(1);
-  var chartData = null;
-
-  if (headers.length >= 2 && dataRows.length >= 2) {
-    var numericColIdx = -1;
-    for (var c = 1; c < headers.length; c++) {
-      var validNums = dataRows.filter(function(r) { return r.at(c) !== undefined && !isNaN(parseFloat(r.at(c))); });
-      if (validNums.length >= Math.min(2, dataRows.length)) {
-        numericColIdx = c;
-        break;
-      }
-    }
-    if (numericColIdx !== -1) {
-      var sliced = dataRows.slice(0, 16);
-      chartData = {
-        labels: sliced.map(function(r) { return r.at(0) || "Row"; }),
-        seriesLabel: headers.at(numericColIdx) || "Value",
-        values: sliced.map(function(r) {
-          var v = parseFloat(r.at(numericColIdx));
-          return isNaN(v) ? 0 : v;
-        })
-      };
-    }
-  }
-
-  return {
-    headers: headers,
-    bodyRows: dataRows.slice(0, 12),
-    totalRows: dataRows.length,
-    chartData: chartData
-  };
-}
-
-async function fetchEntityProfile(rawName) {
-  var cleanName = extractCoreSubject(rawName);
-  var slugLow = cleanName.toLowerCase().replace(/[^a-z0-9-]/g, "");
-
-  if (slugLow && slugLow.length >= 3 && slugLow.length <= 20) {
-    var pokeData = await getJsonFast(u(["pokeapi", "co"], ["api", "v2", "pokemon", slugLow]), 2500);
-    if (pokeData && pokeData.name) {
-      var speciesData = pokeData.species && pokeData.species.url ? await getJsonFast(pokeData.species.url, 2500) : null;
-      var properName = pokeData.name.charAt(0).toUpperCase() + pokeData.name.slice(1);
-      var types = (pokeData.types || new Array()).map(function(t) { return t.type.name.charAt(0).toUpperCase() + t.type.name.slice(1); }).join(" / ");
-      var abilities = (pokeData.abilities || new Array()).map(function(a) { return a.ability.name.replace(/-/g, " ").replace(/\b\w/g, function(c) { return c.toUpperCase(); }); }).join(", ");
-      var statMap = {}, bst = 0;
-      (pokeData.stats || new Array()).forEach(function(s) { statMap[s.stat.name] = s.base_stat; bst += s.base_stat; });
-      var statsSummary = "BST " + bst + " (HP " + (statMap.hp || 0) + " / Atk " + (statMap.attack || 0) + " / Def " + (statMap.defense || 0) + " / Sp.Atk " + (statMap["special-attack"] || 0) + " / Sp.Def " + (statMap["special-defense"] || 0) + " / Spd " + (statMap.speed || 0) + ")";
-      var flavor = "";
-      if (speciesData && Array.isArray(speciesData.flavor_text_entries)) {
-        var enEntry = speciesData.flavor_text_entries.find(function(f) { return f.language && f.language.name === "en"; });
-        if (enEntry && enEntry.flavor_text) flavor = cleanWikiText(enEntry.flavor_text);
-      }
-      var evoFrom = speciesData && speciesData.evolves_from_species ? speciesData.evolves_from_species.name.replace(/\b\w/g, function(c) { return c.toUpperCase(); }) : "Base Form";
-      var genLabel = speciesData && speciesData.generation ? speciesData.generation.name.toUpperCase().replace("GENERATION-", "Generation ") : "Pokémon";
-      var artworkUrl = pokeData.sprites && pokeData.sprites.other && pokeData.sprites.other["official-artwork"] && pokeData.sprites.other["official-artwork"].front_default;
-
-      return {
-        isPokemon: true, properName: properName, bst: bst, statMap: statMap, abilities: abilities, thumbUrl: artworkUrl || null,
-        title: properName + " (Pokémon)",
-        overview: flavor || (properName + " is a " + types + "-type Pokémon introduced in " + genLabel + "."),
-        fullExtract: flavor + " Abilities: " + abilities + ". " + statsSummary,
-        sections: new Array({ heading: "Competitive Stats", body: statsSummary }),
-        category: types + "-type Pokémon (" + genLabel + ")",
-        traits: "Abilities: " + abilities + " | Height: " + (pokeData.height / 10) + "m, Weight: " + (pokeData.weight / 10) + "kg",
-        background: "Evolves from: " + evoFrom + " • " + statsSummary,
-        url: u(["bulbapedia", "bulbagarden", "net"], ["wiki", properName + "_(Pok%C3%A9mon)"]),
-        sourceLabel: "Bulbapedia — " + properName
-      };
-    }
-  }
-
-  var titleCaseGuess = cleanName.replace(/\b\w/g, function(c) { return c.toUpperCase(); });
-  var exactUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(titleCaseGuess) + "&redirects=1&prop=extracts|description|pageimages&pithumbsize=420&exchars=4500&explaintext=true&format=json&origin=*";
-  var exactData = await getJsonFast(exactUrl, 3600);
-  if (exactData && exactData.query && exactData.query.pages) {
-    var firstKey = Object.keys(exactData.query.pages).at(0);
-    var exactPage = exactData.query.pages[firstKey];
-    if (firstKey !== "-1" && exactPage && exactPage.extract && !/may refer to:/i.test(exactPage.extract.slice(0, 140))) {
-      var sections = parseWikiSections(exactPage.extract);
-      var leadBody = sections.at(0) ? sections.at(0).body : cleanWikiText(exactPage.extract);
-      var eSents = leadBody.split(". ").filter(function(s) { return s.length > 22; });
-      var cleanCat = cleanCategoryLabel(exactPage.description);
-      return {
-        isPokemon: false, properName: exactPage.title, thumbUrl: exactPage.thumbnail ? exactPage.thumbnail.source : null,
-        title: exactPage.title,
-        overview: eSents.at(0) ? (eSents.at(0).endsWith(".") ? eSents.at(0) : eSents.at(0) + ".") : cleanName,
-        fullExtract: leadBody, sections: sections,
-        category: cleanCat ? cleanCat.charAt(0).toUpperCase() + cleanCat.slice(1) : "Topic",
-        traits: eSents.at(1) ? (eSents.at(1).endsWith(".") ? eSents.at(1) : eSents.at(1) + ".") : "Documented subject.",
-        background: eSents.at(2) ? (eSents.at(2).endsWith(".") ? eSents.at(2) : eSents.at(2) + ".") : "Verified via 180 Search.",
-        url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(exactPage.title.replace(/ /g, "_"))]),
-        sourceLabel: "Wikipedia — " + exactPage.title
-      };
-    }
-  }
-
-  var osUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=opensearch&search=" + encodeURIComponent(cleanName) + "&limit=4&format=json&origin=*";
-  var wikiSearchUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(cleanName) + "&srlimit=5&format=json&origin=*";
-  var ddgUrl = u(["api", "duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(cleanName) + "&format=json&no_html=1&skip_disambig=1";
-
-  var res = await Promise.all(new Array(getJsonFast(osUrl, 3000), getJsonFast(wikiSearchUrl, 3600), getJsonFast(ddgUrl, 3000)));
-  var osData = res.at(0), sData = res.at(1), ddg = res.at(2);
-
-  var bestTitle = (osData && Array.isArray(osData.at(1)) && osData.at(1).at(0)) ? osData.at(1).at(0) : null;
-  if (!bestTitle && sData && sData.query && Array.isArray(sData.query.search)) {
-    var nonList = sData.query.search.find(function(item) { return !/^list of /i.test(item.title) && !/\(disambiguation\)/i.test(item.title); });
-    bestTitle = nonList ? nonList.title : (sData.query.search.at(0) && sData.query.search.at(0).title);
-  }
-
-  if (bestTitle) {
-    var pUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(bestTitle) + "&redirects=1&prop=extracts|description|pageimages&pithumbsize=420&exchars=4500&explaintext=true&format=json&origin=*";
-    var pData = await getJsonFast(pUrl, 3600);
-    if (pData && pData.query && pData.query.pages) {
-      var page = pData.query.pages[Object.keys(pData.query.pages).at(0)];
-      if (page && page.extract) {
-        var pSections = parseWikiSections(page.extract);
-        var pLead = pSections.at(0) ? pSections.at(0).body : cleanWikiText(page.extract);
-        var sents = pLead.split(". ").filter(function(s) { return s.length > 22; });
-        var cCat = cleanCategoryLabel(page.description);
-        return {
-          isPokemon: false, properName: page.title, thumbUrl: page.thumbnail ? page.thumbnail.source : null,
-          title: page.title,
-          overview: sents.at(0) ? (sents.at(0).endsWith(".") ? sents.at(0) : sents.at(0) + ".") : cleanName,
-          fullExtract: pLead, sections: pSections,
-          category: cCat ? cCat.charAt(0).toUpperCase() + cCat.slice(1) : "Topic",
-          traits: sents.at(1) ? (sents.at(1).endsWith(".") ? sents.at(1) : sents.at(1) + ".") : "Documented subject.",
-          background: sents.at(2) ? (sents.at(2).endsWith(".") ? sents.at(2) : sents.at(2) + ".") : "Verified via 180 Search.",
-          url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(page.title.replace(/ /g, "_"))]),
-          sourceLabel: "Wikipedia — " + page.title
-        };
-      }
-    }
-  }
-
-  if (ddg && ddg.AbstractText) {
-    var abs = cleanWikiText(ddg.AbstractText);
-    return {
-      isPokemon: false, properName: ddg.Heading || cleanName, thumbUrl: null,
-      title: ddg.Heading || cleanName, overview: abs, fullExtract: abs, sections: new Array(),
-      category: "Summary", traits: "Summary from DuckDuckGo.", background: "180 Search",
-      url: ddg.AbstractURL || u(["duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(cleanName),
-      sourceLabel: "DuckDuckGo — " + (ddg.Heading || cleanName)
-    };
-  }
-
-  return {
-    isPokemon: false, properName: cleanName, thumbUrl: null, title: cleanName,
-    overview: "No direct encyclopedia article matched " + cleanName + ".", fullExtract: "", sections: new Array(),
-    category: "Web query", traits: "See matching sources.", background: "180 Search",
-    url: u(["duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(cleanName),
-    sourceLabel: "Search — " + cleanName
-  };
-}
-
-async function run180Search(query) {
-  var q = extractCoreSubject(query);
-  var wikiUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&srlimit=4&format=json&origin=*";
-  var ddgUrl = u(["api", "duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(q) + "&format=json&no_html=1&skip_disambig=1";
-
-  var res = await Promise.all(new Array(getJsonFast(wikiUrl, 3400), getJsonFast(ddgUrl, 3000)));
-  var wData = res.at(0), dData = res.at(1);
-  var cards = new Array();
-
-  if (dData && Array.isArray(dData.Results) && dData.Results.length) {
-    dData.Results.slice(0, 2).forEach(function(rObj) {
-      if (rObj.FirstURL && rObj.Text) cards.push({ title: rObj.Text, url: rObj.FirstURL });
-    });
-  }
-  if (wData && wData.query && Array.isArray(wData.query.search)) {
-    wData.query.search.slice(0, 3).forEach(function(item) {
-      if (/^list of /i.test(item.title)) return;
-      cards.push({ title: item.title + " — Wikipedia", url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(item.title.replace(/ /g, "_"))]) });
-    });
-  }
-  return cards.slice(0, 4);
-}
-/* =========================================================
-   3. MAXED INTELLIGENCE ENGINE (MATH, WEBGPU LOCAL AI & REASONING)
-   ========================================================= */
-function isGenerativeImageRequest(rawText) {
-  return /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|illustrate)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|artwork|illustration|drawing|wallpaper|portrait|scene)\s+(?:of|showing|with)?\s*/i.test((rawText || "").trim());
-}
-
-function buildPollinationsImageUrl(promptText) {
-  var cleanPrompt = (promptText || "")
-    .replace(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:generate|create|make|draw|paint|render|illustrate)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|artwork|illustration|drawing|wallpaper|portrait|scene)\s+(?:of|showing|with)?\s*/i, "")
-    .trim() || promptText;
-  var seed = Math.floor(Math.random() * 999999);
-  return u(["image", "pollinations", "ai"], ["prompt", encodeURIComponent(cleanPrompt)]) + "?width=768&height=512&nologo=true&seed=" + seed;
-}
-
-function parseComparisonOrOpinion(rawText) {
-  var q = (rawText || "").trim().replace(/[?.]+$/g, "");
-  var opMatch = q.match(/^(?:who|which|what)\s+(?:is|are|would be|do you think is)\s+(?:better|stronger|faster|smarter|greater|superior|best)(?:\s+(?:between|among))?[\s:,-]+(.+?)\s+(?:or|vs\.?|versus|and)\s+(.+)$/i);
-  if (opMatch) return { a: opMatch.at(1).trim(), b: opMatch.at(2).trim() };
-  var pickMatch = q.match(/^(?:should i (?:pick|choose|buy|get|use)|pick between|choose between)[\s:,-]+(.+?)\s+(?:or|and|vs\.?|versus)\s+(.+)$/i);
-  if (pickMatch) return { a: pickMatch.at(1).trim(), b: pickMatch.at(2).trim() };
-  var compMatch = q.match(/^(?:compare|difference between|differences between|contrast)[\s:,-]+(.+?)\s+(?:and|vs\.?|versus|with|to|or)\s+(.+)$/i);
-  if (compMatch) return { a: compMatch.at(1).trim(), b: compMatch.at(2).trim() };
-  var vsMatch = q.match(/^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i);
-  if (vsMatch) return { a: vsMatch.at(1).trim(), b: vsMatch.at(2).trim() };
-  return null;
-}
-
-function extractDistinguishingStrength(profile) {
-  var text = (profile.traits || "") + " " + (profile.background || "");
-  var knownFor = text.match(/known for ([^.;]+)/i);
-  if (knownFor && knownFor.at(1)) return knownFor.at(1).trim();
-  var cleanSent = (profile.traits || profile.overview || "").replace(/\.$/, "").trim();
-  if (cleanSent.length > 12 && cleanSent.length < 150) return cleanSent.charAt(0).toLowerCase() + cleanSent.slice(1);
-  return "its proven track record in " + (profile.category || "its field").toLowerCase();
-}
-
-function buildOpinionVerdict(pA, pB) {
-  if (pA.isPokemon && pB.isPokemon) {
-    var spdA = (pA.statMap && pA.statMap.speed) || 0, spdB = (pB.statMap && pB.statMap.speed) || 0;
-    var atkA = Math.max((pA.statMap && pA.statMap.attack) || 0, (pA.statMap && pA.statMap["special-attack"]) || 0);
-    var atkB = Math.max((pB.statMap && pB.statMap.attack) || 0, (pB.statMap && pB.statMap["special-attack"]) || 0);
-    var faster = spdA >= spdB ? pA : pB, harderHitter = atkA >= atkB ? pA : pB;
-    return "**Recommendation: " + faster.properName + " (overall)** — Higher Speed (**" + Math.max(spdA, spdB) + "**) lets it move first. Pick **" + harderHitter.properName + "** for higher single-hit damage (**" + Math.max(atkA, atkB) + " peak offense**).";
-  }
-  return "**Takeaway:** **" + pA.properName + "** stands out for " + extractDistinguishingStrength(pA) + ", while **" + pB.properName + "** excels through " + extractDistinguishingStrength(pB) + ".";
-}
-
-function summarizeBlockOfText(text) {
-  var clean = cleanWikiText(text);
-  var sentences = clean.split(/(?<=[.!?])\s+/).filter(function(s) { return s.length > 18; });
-  if (sentences.length <= 2) return clean;
-  return sentences.slice(0, 5).map(function(s) { return s.endsWith(".") ? s : s + "."; });
-}
-
 function factorialBigOrNum(n) {
   if (n < 0 || !Number.isInteger(n)) return null;
   if (n <= 170) {
@@ -813,11 +579,74 @@ function parsePolynomialTerms(polyStr) {
   return parsed;
 }
 
+function buildFunctionPlotData(exprStr, xMin, xMax, fillArea) {
+  var jsExpr = (exprStr || "")
+    .toLowerCase()
+    .replace(/²/g, "^2").replace(/³/g, "^3").replace(/−/g, "-")
+    .replace(/(\d)\s*x/g, "$1*x")
+    .replace(/\)\s*x/g, ")*x")
+    .replace(/\bsin\s*\(/g, "Math.sin(").replace(/\bcos\s*\(/g, "Math.cos(").replace(/\btan\s*\(/g, "Math.tan(")
+    .replace(/\bsqrt\s*\(/g, "Math.sqrt(").replace(/\babs\s*\(/g, "Math.abs(")
+    .replace(/\bln\s*\(/g, "Math.log(").replace(/\blog\s*\(/g, "Math.log10(")
+    .replace(/\bpi\b/g, "Math.PI").replace(/\be\b/g, "Math.E")
+    .replace(/\^/g, "**");
+
+  var sanitized = jsExpr.replace(/Math\.(sin|cos|tan|sqrt|abs|log|log10|PI|E)/g, "");
+  if (!/^[0-9x+\-*/%.()\s]+$/.test(sanitized) || jsExpr.indexOf("x") === -1) return null;
+
+  var start = typeof xMin === "number" ? xMin : -10;
+  var end = typeof xMax === "number" ? xMax : 10;
+  if (end <= start) { start = -10; end = 10; }
+  var steps = 40;
+  var stepSize = (end - start) / steps;
+  var labels = new Array();
+  var values = new Array();
+
+  try {
+    var fn = Function("x", '"use strict"; return (' + jsExpr + ");");
+    for (var i = 0; i <= steps; i++) {
+      var xVal = Number((start + i * stepSize).toFixed(2));
+      var yVal = fn(xVal);
+      if (typeof yVal === "number" && isFinite(yVal)) {
+        labels.push(String(xVal));
+        values.push(Number(yVal.toFixed(4)));
+      }
+    }
+  } catch (e) {
+    return null;
+  }
+
+  if (values.length < 3) return null;
+  return {
+    type: "line",
+    labels: labels,
+    seriesLabel: "f(x) = " + exprStr.trim(),
+    values: values,
+    fillArea: Boolean(fillArea)
+  };
+}
+
 function solveQuickMathOrUnits(input) {
   var raw = (input || "").trim().replace(/[?.]+$/g, "").trim();
   var low = raw.toLowerCase().replace(/²/g, "^2").replace(/³/g, "^3").replace(/−/g, "-");
 
-  // 1. Standalone Factorial: "5!", "0!", "what is 5!", "factorial of 5"
+  // 1. Project Helix 2D Function Plotter
+  var plotMatch = low.match(/^(?:plot|graph|sketch|draw)\s+(?:f\(x\)\s*=\s*|y\s*=\s*)?(.+)$/) || low.match(/^(?:f\(x\)|y)\s*=\s*(.+)$/);
+  if (plotMatch) {
+    var fnBody = plotMatch.at(1).trim();
+    var plotObj = buildFunctionPlotData(fnBody, -10, 10, false);
+    if (plotObj) {
+      return {
+        title: "2D Function Plot: f(x) = " + fnBody,
+        lead: "Plotted **f(x) = " + fnBody + "** across **x ∈ [-10, 10]**:",
+        chartData: plotObj,
+        bullets: new Array("**y-intercept f(0):** " + plotObj.values.at(Math.floor(plotObj.values.length / 2))),
+        reasoningSteps: new Array("Parsed expression f(x) = " + fnBody, "Evaluated 41 sample points on [-10, 10]", "Rendered interactive Chart.js curve")
+      };
+    }
+  }
+
+  // 2. Factorial
   var factMatch = low.match(/^(?:what\s+is\s+|calculate\s+|compute\s+|solve\s+|evaluate\s+)?(?:(\d+)\s*!|factorial\s+(?:of\s+)?(\d+))$/);
   if (factMatch) {
     var n = parseInt(factMatch.at(1) || factMatch.at(2), 10);
@@ -825,24 +654,16 @@ function solveQuickMathOrUnits(input) {
     if (fVal !== null) {
       var formatted = typeof fVal === "number" ? fVal.toLocaleString("en-US") : fVal;
       var steps = new Array();
-      if (n === 0 || n === 1) {
-        steps.push(n + "! = 1 (by definition)");
-      } else if (n <= 12) {
+      if (n === 0 || n === 1) steps.push(n + "! = 1 (by definition)");
+      else if (n <= 12) {
         for (var k = n; k >= 1; k--) steps.push(String(k));
         steps = new Array(n + "! = " + steps.join(" × ") + " = " + formatted);
-      } else {
-        steps.push("Product of all positive integers from 1 to " + n);
-      }
-      return {
-        title: n + "! (" + n + " Factorial)",
-        lead: "**" + formatted + "**",
-        bullets: steps,
-        reasoningSteps: new Array("Parsed factorial operator (!)", "Computed exact product from 1 to " + n)
-      };
+      } else steps.push("Product of all positive integers from 1 to " + n);
+      return { title: n + "! (" + n + " Factorial)", lead: "**" + formatted + "**", bullets: steps };
     }
   }
 
-  // 2. Permutations & Combinations: "10P3", "10 nPr 3", "10C3", "10 nCr 3"
+  // 3. Permutations & Combinations
   var combMatch = low.match(/^(?:what\s+is\s+|calculate\s+)?(\d+)\s*(?:npr|p|ncr|c)\s*(\d+)$/);
   if (combMatch && /[pc]/i.test(low.replace(/calculate/g, ""))) {
     var opToken = low.replace(/^(?:what\s+is\s+|calculate\s+)?\d+\s*/, "").replace(/\s*\d+$/, "");
@@ -852,19 +673,15 @@ function solveQuickMathOrUnits(input) {
       var numF = factorialBigOrNum(nVal);
       var denF = isPerm ? factorialBigOrNum(nVal - rVal) : (factorialBigOrNum(rVal) * factorialBigOrNum(nVal - rVal));
       var resComb = Math.round(numF / denF);
-      var label = isPerm ? (nVal + "P" + rVal + " (Permutations)") : (nVal + "C" + rVal + " (Combinations)");
       return {
-        title: label,
+        title: isPerm ? (nVal + "P" + rVal + " (Permutations)") : (nVal + "C" + rVal + " (Combinations)"),
         lead: "**" + resComb.toLocaleString("en-US") + "**",
-        bullets: new Array(isPerm
-          ? "**Formula:** n! / (n − r)! = " + nVal + "! / " + (nVal - rVal) + "!"
-          : "**Formula:** n! / (r!(n − r)!) = " + nVal + "! / (" + rVal + "! × " + (nVal - rVal) + "!)"),
-        reasoningSteps: new Array("Identified combinatorics parameters n = " + nVal + ", r = " + rVal, "Evaluated factorial ratio")
+        bullets: new Array(isPerm ? "**Formula:** n! / (n − r)!" : "**Formula:** n! / (r!(n − r)!)")
       };
     }
   }
 
-  // 3. Quadratic Equation Solver: "2x^2 - 5x - 3 = 0"
+  // 4. Quadratic Equation
   var quadMatch = low.replace(/^solve\s+/g, "").replace(/\s+/g, "").match(/^([+-]?\d*(?:\.\d+)?)x\^2([+-]\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)=0$/);
   if (quadMatch) {
     var qa = (quadMatch.at(1) === "" || quadMatch.at(1) === "+") ? 1 : (quadMatch.at(1) === "-" ? -1 : parseFloat(quadMatch.at(1)));
@@ -872,25 +689,20 @@ function solveQuickMathOrUnits(input) {
     var qc = parseFloat(quadMatch.at(3));
     if (!isNaN(qa) && qa !== 0 && !isNaN(qb) && !isNaN(qc)) {
       var disc = qb * qb - 4 * qa * qc;
+      var qPlot = buildFunctionPlotData(qa + "x^2 + " + qb + "x + " + qc, -10, 10, false);
       if (disc > 0) {
         var r1 = Number(((-qb + Math.sqrt(disc)) / (2 * qa)).toFixed(6));
         var r2 = Number(((-qb - Math.sqrt(disc)) / (2 * qa)).toFixed(6));
-        return {
-          title: "Quadratic Roots: " + raw,
-          lead: "**x = " + r1 + "** or **x = " + r2 + "**",
-          bullets: new Array("**Discriminant (Δ):** " + Number(disc.toFixed(6)) + " (two distinct real roots)", "**Axis of symmetry:** x = " + Number((-qb / (2 * qa)).toFixed(6))),
-          reasoningSteps: new Array("Extracted coefficients a=" + qa + ", b=" + qb + ", c=" + qc, "Computed discriminant Δ = b² − 4ac = " + Number(disc.toFixed(4)), "Applied quadratic formula")
-        };
+        return { title: "Quadratic Roots: " + raw, lead: "**x = " + r1 + "** or **x = " + r2 + "**", chartData: qPlot, bullets: new Array("**Discriminant (Δ):** " + Number(disc.toFixed(6))) };
       } else if (disc === 0) {
-        var r0 = Number((-qb / (2 * qa)).toFixed(6));
-        return { title: "Quadratic Root: " + raw, lead: "**x = " + r0 + "**", bullets: new Array("**Discriminant (Δ):** 0 (one repeated real root)") };
+        return { title: "Quadratic Root: " + raw, lead: "**x = " + Number((-qb / (2 * qa)).toFixed(6)) + "**", chartData: qPlot, bullets: new Array("**Discriminant (Δ):** 0") };
       }
       var realP = Number((-qb / (2 * qa)).toFixed(4)), imagP = Number((Math.sqrt(-disc) / (2 * qa)).toFixed(4));
-      return { title: "Complex Roots: " + raw, lead: "**x = " + realP + " ± " + imagP + "i**", bullets: new Array("**Discriminant (Δ):** " + Number(disc.toFixed(6)) + " (complex conjugate roots)") };
+      return { title: "Complex Roots: " + raw, lead: "**x = " + realP + " ± " + imagP + "i**", chartData: qPlot, bullets: new Array("**Discriminant (Δ):** " + Number(disc.toFixed(6))) };
     }
   }
 
-  // 4. Linear Equation Solver: "3x + 7 = 22"
+  // 5. Linear Equation
   var eqMatch = low.replace(/^solve\s+/g, "").replace(/\s+/g, "").match(/^([+-]?\d*(?:\.\d+)?)x([+-]\d+(?:\.\d+)?)?=([+-]\d+(?:\.\d+)?)$/);
   if (eqMatch) {
     var aStr = eqMatch.at(1);
@@ -902,10 +714,11 @@ function solveQuickMathOrUnits(input) {
     }
   }
 
-  // 5. Symbolic Derivative: "derivative of 3x^3 - 4x + 5" or "d/dx(x^4 + 2x^2)"
+  // 6. Symbolic Derivative
   var derivMatch = low.match(/^(?:derivative\s+of|differentiate|d\/dx)\s*\(?([0-9x^+\-.\s]+)\)?$/);
   if (derivMatch) {
-    var pTerms = parsePolynomialTerms(derivMatch.at(1));
+    var origPoly = derivMatch.at(1).trim();
+    var pTerms = parsePolynomialTerms(origPoly);
     var dStrings = new Array();
     pTerms.forEach(function(term) {
       if (term.exp === 0 || term.coeff === 0) return;
@@ -917,30 +730,38 @@ function solveQuickMathOrUnits(input) {
       else if (newE === 1) dStrings.push(prefix + (absC === 1 ? "" : absC) + "x");
       else dStrings.push(prefix + (absC === 1 ? "" : absC) + "x^" + newE);
     });
+    var derivStr = dStrings.length ? dStrings.join(" ") : "0";
+    var derivPlot = buildFunctionPlotData(derivStr.replace(/−/g, "-"), -10, 10, false);
+    if (derivPlot) derivPlot.seriesLabel = "f′(x) = " + derivStr;
     return {
-      title: "Derivative: d/dx (" + derivMatch.at(1).trim() + ")",
-      lead: "**" + (dStrings.length ? dStrings.join(" ") : "0") + "**",
+      title: "Derivative: d/dx (" + origPoly + ")",
+      lead: "**" + derivStr + "**",
+      chartData: derivPlot,
       bullets: new Array("**Rule applied:** Power rule d/dx [axⁿ] = a·n·xⁿ⁻¹"),
-      reasoningSteps: new Array("Parsed " + pTerms.length + " polynomial terms", "Applied power rule term-by-term")
+      reasoningSteps: new Array("Parsed " + pTerms.length + " polynomial terms", "Applied power rule term-by-term", "Plotted derivative curve f′(x)")
     };
   }
 
-  // 6. Definite Integral: "integrate x^2 from 0 to 3"
+  // 7. Definite Integral
   var intDefMatch = low.match(/^(?:integrate|integral\s+of)\s+([0-9x^+\-.\s]+?)\s+from\s+(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/);
   if (intDefMatch) {
-    var iTerms = parsePolynomialTerms(intDefMatch.at(1));
+    var intPoly = intDefMatch.at(1).trim();
+    var iTerms = parsePolynomialTerms(intPoly);
     var lower = parseFloat(intDefMatch.at(2)), upper = parseFloat(intDefMatch.at(3));
     var antiTerms = iTerms.map(function(t) { return { coeff: t.coeff / (t.exp + 1), exp: t.exp + 1 }; });
     var defVal = Number((evalPolyAt(antiTerms, upper) - evalPolyAt(antiTerms, lower)).toFixed(6));
+    var areaPlot = buildFunctionPlotData(intPoly, lower, upper, true);
+    if (areaPlot) areaPlot.seriesLabel = "∫(" + intPoly + ") dx [" + lower + ", " + upper + "]";
     return {
-      title: "Definite Integral: ∫(" + intDefMatch.at(1).trim() + ") dx from " + lower + " to " + upper,
+      title: "Definite Integral: ∫(" + intPoly + ") dx from " + lower + " to " + upper,
       lead: "**" + defVal.toLocaleString("en-US") + "**",
-      bullets: new Array("**Bounds:** F(" + upper + ") − F(" + lower + ") = " + defVal),
-      reasoningSteps: new Array("Computed antiderivative F(x)", "Evaluated F(" + upper + ") − F(" + lower + ")")
+      chartData: areaPlot,
+      bullets: new Array("**Evaluation:** F(" + upper + ") − F(" + lower + ") = " + defVal),
+      reasoningSteps: new Array("Computed antiderivative F(x)", "Evaluated F(" + upper + ") − F(" + lower + ")", "Shaded area under curve across [" + lower + ", " + upper + "]")
     };
   }
 
-  // 7. Number Theory: Primality, Prime Factorization, GCD & LCM
+  // 8. Number Theory, Stats & Base Conversions
   var isPrimeMatch = low.match(/^is\s+(\d+)\s+(?:a\s+)?prime(?:\s+number)?$/);
   if (isPrimeMatch) {
     var pNum = parseInt(isPrimeMatch.at(1), 10);
@@ -952,22 +773,8 @@ function solveQuickMathOrUnits(input) {
       return {
         title: "Primality Test: " + pNum.toLocaleString("en-US"),
         lead: divFound === null ? "**Yes — " + pNum + " is prime**" : "**No — " + pNum + " is composite**",
-        bullets: new Array(divFound === null ? "Divisible only by 1 and " + pNum : "Smallest prime factor: **" + divFound + "** (" + divFound + " × " + (pNum / divFound) + ")")
+        bullets: new Array(divFound === null ? "Divisible only by 1 and " + pNum : "Smallest prime factor: **" + divFound + "**")
       };
-    }
-  }
-
-  var primeMatch = low.match(/^(?:prime\s+factor(?:s|ization)?\s+(?:of\s+)?|factor\s+)(\d+)$/);
-  if (primeMatch) {
-    var num = parseInt(primeMatch.at(1), 10);
-    if (num >= 2 && num <= 1000000000) {
-      var temp = num, factors = new Array(), d = 2;
-      while (temp > 1 && d * d <= temp) {
-        while (temp % d === 0) { factors.push(d); temp /= d; }
-        d++;
-      }
-      if (temp > 1) factors.push(temp);
-      return { title: "Prime Factorization of " + num.toLocaleString("en-US"), lead: "**" + factors.join(" × ") + "**", bullets: new Array(factors.length === 1 ? "**Prime number**" : "**Composite number** (" + factors.length + " prime factors)") };
     }
   }
 
@@ -978,7 +785,6 @@ function solveQuickMathOrUnits(input) {
     return { title: mode.toUpperCase() + "(" + v1 + ", " + v2 + ")", lead: "**" + (mode === "lcm" ? l : g).toLocaleString("en-US") + "**", bullets: new Array("**GCD:** " + g.toLocaleString("en-US") + " · **LCM:** " + l.toLocaleString("en-US")) };
   }
 
-  // 8. Statistics & Conversions
   var statsMatch = low.match(/^(?:stats|statistics|mean|median|average|std|stddev)\s*[:\s]+([0-9.,\s-]+)$/);
   if (statsMatch) {
     var nums = statsMatch.at(1).split(/[,\s]+/).map(Number).filter(function(v) { return !isNaN(v); }).sort(function(a, b) { return a - b; });
@@ -991,7 +797,10 @@ function solveQuickMathOrUnits(input) {
       return {
         title: "Statistical Summary (" + nums.length + " values)",
         lead: "Mean: **" + Number(mean.toFixed(4)) + "** · Median: **" + Number(median.toFixed(4)) + "**",
-        bullets: new Array("**Std Dev (σ):** " + Number(Math.sqrt(variance).toFixed(4)) + " · **Variance (σ²):** " + Number(variance.toFixed(4)), "**Sum:** " + Number(sum.toFixed(4)) + " · **Min / Max:** " + nums.at(0) + " to " + nums.at(nums.length - 1))
+        bullets: new Array(
+          "**Std Dev (σ):** " + Number(Math.sqrt(variance).toFixed(4)) + " · **Variance:** " + Number(variance.toFixed(4)),
+          "**Sum:** " + Number(sum.toFixed(4)) + " · **Range:** " + nums.at(0) + " to " + nums.at(nums.length - 1)
+        )
       };
     }
   }
@@ -999,28 +808,12 @@ function solveQuickMathOrUnits(input) {
   var baseMatch = low.match(/^(?:convert\s+)?(\d+)\s+(?:to|in)\s+(hex|hexadecimal|binary|bin|octal)$/);
   if (baseMatch) {
     var dec = parseInt(baseMatch.at(1), 10), targetBase = baseMatch.at(2);
-    if (targetBase.startsWith("hex")) return { title: dec + " to Hexadecimal", lead: "**0x" + dec.toString(16).toUpperCase() + "**" };
-    if (targetBase.startsWith("bin")) return { title: dec + " to Binary", lead: "**0b" + dec.toString(2) + "**" };
-    return { title: dec + " to Octal", lead: "**0o" + dec.toString(8) + "**" };
+    if (targetBase.startsWith("hex")) return { title: dec + " to Hexadecimal", lead: "**0x" + dec.toString(16).toUpperCase() + "**", bullets: new Array("Base-16 representation") };
+    if (targetBase.startsWith("bin")) return { title: dec + " to Binary", lead: "**0b" + dec.toString(2) + "**", bullets: new Array("Base-2 representation") };
+    return { title: dec + " to Octal", lead: "**0o" + dec.toString(8) + "**", bullets: new Array("Base-8 representation") };
   }
 
-  var unitMatch = low.match(/^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*(km|kilometers?|mi|miles?|m|meters?|ft|feet|kg|kilograms?|lbs?|pounds?|c|celsius|f|fahrenheit)\s+(?:to|in)\s+(km|kilometers?|mi|miles?|m|meters?|ft|feet|kg|kilograms?|lbs?|pounds?|c|celsius|f|fahrenheit)$/);
-  if (unitMatch) {
-    var uVal = parseFloat(unitMatch.at(1));
-    var uFrom = unitMatch.at(2).replace(/s$/, ""), uTo = unitMatch.at(3).replace(/s$/, "");
-    var conv = null;
-    if ((uFrom === "f" || uFrom === "fahrenheit") && (uTo === "c" || uTo === "celsius")) conv = (uVal - 32) * (5 / 9);
-    else if ((uFrom === "c" || uFrom === "celsius") && (uTo === "f" || uTo === "fahrenheit")) conv = (uVal * 9 / 5) + 32;
-    else if ((uFrom === "km" || uFrom === "kilometer") && (uTo === "mi" || uTo === "mile")) conv = uVal * 0.621371;
-    else if ((uFrom === "mi" || uFrom === "mile") && (uTo === "km" || uTo === "kilometer")) conv = uVal * 1.60934;
-    else if ((uFrom === "kg" || uFrom === "kilogram") && (uTo === "lb" || uTo === "pound")) conv = uVal * 2.20462;
-    else if ((uFrom === "lb" || uFrom === "pound") && (uTo === "kg" || uTo === "kilogram")) conv = uVal * 0.453592;
-    else if ((uFrom === "m" || uFrom === "meter") && (uTo === "ft" || uTo === "feet")) conv = uVal * 3.28084;
-    else if ((uFrom === "ft" || uFrom === "feet") && (uTo === "m" || uTo === "meter")) conv = uVal * 0.3048;
-    if (conv !== null) return { title: uVal + " " + unitMatch.at(2) + " to " + unitMatch.at(3), lead: "**" + Number(conv.toFixed(4)).toLocaleString("en-US") + " " + unitMatch.at(3) + "**" };
-  }
-
-  // 9. Compound Scientific & Inline Factorial Expressions
+  // 9. Compound Arithmetic & Inline Factorials
   var expr = low
     .replace(/^(?:what\s+is|calculate|compute|solve|evaluate)\s+/g, "")
     .replace(/(\d+)\s*!/g, function(_, num) {
@@ -1045,7 +838,6 @@ function solveQuickMathOrUnits(input) {
   return null;
 }
 
-/* Optional In-Browser WebGPU Local LLM Pipeline (Transformers.js) */
 var webGpuGenerator = null;
 async function tryWebGpuLocalCompletion(promptText) {
   if (!aiState.webGpuOn) return null;
@@ -1057,7 +849,7 @@ async function tryWebGpuLocalCompletion(promptText) {
     }
     var out = await webGpuGenerator(
       new Array(
-        { role: "system", content: "You are 180 AI v1.04 running locally in the browser. Give a concise, helpful answer." },
+        { role: "system", content: "You are 180 AI (Project Helix) running locally in the browser. Give a concise, accurate answer." },
         { role: "user", content: promptText }
       ),
       { max_new_tokens: 180, temperature: 0.4 }
@@ -1072,613 +864,1146 @@ async function tryWebGpuLocalCompletion(promptText) {
   }
   return null;
 }
-function generateCodeBlockForQuery(low) {
-  if (low.indexOf("javascript") !== -1 || low.indexOf("js") !== -1 || low.indexOf("function") !== -1) {
-    return {
-      lang: "JavaScript",
-      jsExec: true,
-      code: "function fibonacci(n) {\n  const seq = [0, 1];\n  for (let i = 2; i < n; i++) seq.push(seq[i - 1] + seq[i - 2]);\n  return seq;\n}\nconsole.log('First 8 Fibonacci numbers:', fibonacci(8).join(', '));"
-    };
-  }
-  if (low.indexOf("python") !== -1) {
-    return {
-      lang: "Python",
-      code: "def analyze_document(text: str) -> dict:\n    words = text.split()\n    return {'word_count': len(words), 'preview': ' '.join(words[:12])}\n\nif __name__ == '__main__':\n    print(analyze_document('180 AI v1.04 synthesis engine'))"
-    };
-  }
+/* =========================================================
+   3. DOMAIN-AWARE KNOWLEDGE ENGINE (POKÉAPI + WIKIPEDIA + DDG)
+   ========================================================= */
+function cleanAndDedupeSentences(rawText, maxSentences) {
+  var cleaned = cleanWikiText(rawText);
+  if (!cleaned) return new Array();
+  var rawParts = cleaned.match(/[^.!?]+[.!?]+/g) || new Array(cleaned);
+  var out = new Array();
+  var seen = new Set();
+
+  rawParts.forEach(function(s) {
+    var trimmed = s.trim();
+    if (!trimmed || trimmed.length < 22) return;
+    if (/^(?:\d|\(|\)|\.|•|-)+$/.test(trimmed)) return;
+    if (/^(?:may refer to|this article is about|for other uses|five more evolutions)/i.test(trimmed)) return;
+    var norm = trimmed.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 65);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      out.push(trimmed);
+    }
+  });
+  return out.slice(0, maxSentences || 8);
+}
+
+function getDistinctBulletPoints(sentences, skipFirstCount, maxBullets) {
+  var bullets = new Array();
+  var used = new Set();
+  sentences.slice(skipFirstCount || 1).forEach(function(s) {
+    if (bullets.length >= (maxBullets || 4)) return;
+    var key = s.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 50);
+    if (!used.has(key)) {
+      used.add(key);
+      bullets.push(s);
+    }
+  });
+  return bullets;
+}
+
+function formatPokemonSlug(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/^mega\s+([a-z0-9-]+)$/i, "$1-mega")
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function titleCaseWords(str) {
+  return String(str || "").split(/[\s-]+/).map(function(w) {
+    return w ? (w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()) : "";
+  }).join(" ");
+}
+
+async function fetchPokemonStructuredData(rawName) {
+  var cleanName = extractCoreSubject(rawName).replace(/\bpokemon\b|\bpokémon\b/gi, "").trim();
+  var slug = formatPokemonSlug(cleanName);
+  if (!slug || slug.length < 3 || slug.length > 28) return null;
+
+  var pokeUrl = u(["pokeapi", "co"], ["api", "v2", "pokemon", encodeURIComponent(slug)]);
+  var data = await getJsonFast(pokeUrl, 2800);
+  if (!data || !Array.isArray(data.stats) || !data.name) return null;
+
+  var statMap = {};
+  var bst = 0;
+  data.stats.forEach(function(st) {
+    var k = st.stat && st.stat.name ? st.stat.name : "";
+    var val = Number(st.base_stat || 0);
+    statMap[k] = val;
+    bst += val;
+  });
+
+  var types = (data.types || new Array()).map(function(t) {
+    return titleCaseWords(t.type && t.type.name ? t.type.name : "");
+  }).filter(Boolean);
+
+  var abilities = (data.abilities || new Array()).map(function(a) {
+    var abName = titleCaseWords(a.ability && a.ability.name ? a.ability.name : "");
+    return a.is_hidden ? (abName + " (Hidden)") : abName;
+  }).filter(Boolean);
+
+  var displayName = titleCaseWords(data.name);
+  var role = "Balanced All-Rounder";
+  if ((statMap["attack"] || 0) >= 115 && (statMap["attack"] || 0) > (statMap["special-attack"] || 0)) role = "Physical Attacker";
+  else if ((statMap["special-attack"] || 0) >= 110 && (statMap["special-attack"] || 0) > (statMap["attack"] || 0)) role = "Special Attacker";
+  else if ((statMap["speed"] || 0) >= 100 && (statMap["special-defense"] || 0) >= 100) role = "Fast Special Wall / Support";
+  else if ((statMap["speed"] || 0) >= 105) role = "Fast Sweeper";
+  else if ((statMap["defense"] || 0) >= 110 || (statMap["special-defense"] || 0) >= 110) role = "Defensive Tank";
+
   return {
-    lang: "HTML / CSS / JS",
-    runnable: true,
-    code: '<div style="font-family:system-ui,sans-serif;padding:24px;text-align:center;">\n  <h3 id="val" style="margin:0 0 12px;font-size:28px;">0</h3>\n  <button onclick="document.getElementById(\'val\').textContent++" style="padding:7px 16px;border-radius:7px;border:none;background:#007aff;color:#fff;font-weight:600;cursor:pointer;">Increment +1</button>\n</div>'
+    isPokemon: true,
+    id: data.id,
+    name: displayName,
+    types: types.join(" / "),
+    abilities: abilities.join(", "),
+    hp: statMap["hp"] || 0,
+    atk: statMap["attack"] || 0,
+    def: statMap["defense"] || 0,
+    spa: statMap["special-attack"] || 0,
+    spd: statMap["special-defense"] || 0,
+    spe: statMap["speed"] || 0,
+    bst: bst,
+    role: role,
+    sourceUrl: "https://bulbagarden.net" + encodeURIComponent(displayName.replace(/ /g, "_")) + "_(Pok%C3%A9mon)"
   };
 }
 
-async function tryOptionalByokCompletion(promptText) {
-  if (!aiState.byokKey) return null;
-  try {
-    var res = await fetch(u(["api", "openai", "com"], ["v1", "chat", "completions"]), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aiState.byokKey.trim() },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: new Array(
-          { role: "system", content: "You are 180 AI v1.04 by 180 Digital, Co. Be concise, accurate, and clear." + (aiState.toneInstruction ? " " + aiState.toneInstruction : "") },
-          { role: "user", content: promptText }
-        )
-      })
-    });
-    if (!res.ok) return null;
-    var data = await res.json();
-    return data && data.choices && data.choices.at(0) && data.choices.at(0).message && data.choices.at(0).message.content;
-  } catch (e) { return null; }
+function buildPokemonComparisonResult(pA, pB) {
+  var edgesA = new Array();
+  var edgesB = new Array();
+
+  if (pA.bst > pB.bst) edgesA.push("higher Base Stat Total (" + pA.bst + " vs " + pB.bst + ")");
+  else if (pB.bst > pA.bst) edgesB.push("higher Base Stat Total (" + pB.bst + " vs " + pA.bst + ")");
+
+  if (pA.atk > pB.atk + 10) edgesA.push("much stronger Physical Attack (" + pA.atk + " vs " + pB.atk + ")");
+  else if (pB.atk > pA.atk + 10) edgesB.push("much stronger Physical Attack (" + pB.atk + " vs " + pA.atk + ")");
+
+  if (pA.spa > pB.spa + 10) edgesA.push("higher Special Attack (" + pA.spa + " vs " + pB.spa + ")");
+  else if (pB.spa > pA.spa + 10) edgesB.push("higher Special Attack (" + pB.spa + " vs " + pA.spa + ")");
+
+  if (pA.spe > pB.spe + 10) edgesA.push("significantly faster Speed (" + pA.spe + " vs " + pB.spe + ")");
+  else if (pB.spe > pA.spe + 10) edgesB.push("significantly faster Speed (" + pB.spe + " vs " + pA.spe + ")");
+
+  if (pA.spd > pB.spd + 8) edgesA.push("stronger Special Defense (" + pA.spd + " vs " + pB.spd + ")");
+  else if (pB.spd > pA.spd + 8) edgesB.push("stronger Special Defense (" + pB.spd + " vs " + pA.spd + ")");
+
+  // Competitive viability & speed-tier weighting
+  var scoreA = pA.bst + (pA.spe * 0.65) + (/drought|intimidate|speed boost|magic guard|regenerator/i.test(pA.abilities) ? 45 : 0);
+  var scoreB = pB.bst + (pB.spe * 0.65) + (/drought|intimidate|speed boost|magic guard|regenerator/i.test(pB.abilities) ? 45 : 0);
+
+  var winner = scoreA >= scoreB ? pA : pB;
+  var runnerUp = scoreA >= scoreB ? pB : pA;
+  var winReason = winner === pB
+    ? (edgesB.length ? edgesB.slice(0, 2).join(" and ") : "better speed tier and utility")
+    : (edgesA.length ? edgesA.slice(0, 2).join(" and ") : "higher overall stat total");
+
+  if (/drought/i.test(winner.abilities)) {
+    winReason += ", plus the **Drought** ability to summon Harsh Sunlight automatically";
+  }
+
+  var verdictText = "**Verdict — " + winner.name + " is better overall:** **" + winner.name + "** wins the head-to-head matchup thanks to " + winReason + ". Choose **" + runnerUp.name + "** instead if you specifically want a **" + runnerUp.role.toLowerCase() + "** (" + (edgesA.length && runnerUp === pA ? edgesA.at(0) : (edgesB.at(0) || runnerUp.bst + " BST")) + ").";
+
+  return {
+    title: pA.name + " vs. " + pB.name + " (Pokémon Battle & Stat Comparison)",
+    verdict: verdictText,
+    comparison: {
+      nameA: pA.name + " (#" + pA.id + ")",
+      nameB: pB.name + " (#" + pB.id + ")",
+      rows: new Array(
+        { label: "Type", valA: pA.types, valB: pB.types },
+        { label: "Combat Role", valA: pA.role, valB: pB.role },
+        { label: "Base Stat Total", valA: String(pA.bst), valB: String(pB.bst) },
+        { label: "HP / Def / Sp.Def", valA: pA.hp + " / " + pA.def + " / " + pA.spd, valB: pB.hp + " / " + pB.def + " / " + pB.spd },
+        { label: "Attack / Sp.Atk", valA: pA.atk + " / " + pA.spa, valB: pB.atk + " / " + pB.spa },
+        { label: "Speed", valA: String(pA.spe), valB: String(pB.spe) },
+        { label: "Abilities", valA: pA.abilities, valB: pB.abilities }
+      )
+    },
+    sources: new Array(
+      { title: pA.name + " — Bulbapedia", url: pA.sourceUrl },
+      { title: pB.name + " — Bulbapedia", url: pB.sourceUrl }
+    )
+  };
 }
 
-async function generateSingleSubResponse(promptText, threadObj, attachmentObj) {
-  var q = resolveCoreferences((promptText || "").trim(), threadObj);
-  var low = q.toLowerCase();
-  var toneNote = (aiState.toneInstruction || "").trim();
-  var priorTopic = threadObj && threadObj.lastTopic ? threadObj.lastTopic : "";
-  var priorContext = threadObj && threadObj.lastContextText ? threadObj.lastContextText : "";
+async function fetchRichTopicProfile(rawSubject) {
+  var subject = extractCoreSubject(rawSubject);
+  var subjLow = subject.toLowerCase();
 
-  if (attachmentObj) {
-    if (attachmentObj.isImage) {
-      return { title: "Image — " + attachmentObj.name, lead: "Loaded **" + attachmentObj.name + "** (" + attachmentObj.sizeLabel + ") locally.", generatedImage: { url: attachmentObj.dataUrl, prompt: attachmentObj.name } };
-    }
-    var fileText = attachmentObj.textContent || "";
-    if (threadObj) { threadObj.lastTopic = attachmentObj.name; threadObj.lastContextText = fileText; }
-    var csvParsed = /\.csv$/i.test(attachmentObj.name) ? parseCsvToGridAndChart(fileText) : null;
-    if (csvParsed) {
-      return {
-        title: "CSV Data — " + attachmentObj.name,
-        lead: "Parsed **" + csvParsed.totalRows + " rows** and **" + csvParsed.headers.length + " columns** locally" + (csvParsed.chartData ? " with automatic numeric chart:" : ":"),
-        csvGrid: csvParsed,
-        reasoningSteps: new Array("Parsed CSV delimiter structure", "Detected " + csvParsed.headers.length + " columns across " + csvParsed.totalRows + " rows", csvParsed.chartData ? "Plotted numeric series: " + csvParsed.chartData.seriesLabel : "Rendered structured preview table")
-      };
-    }
-    var summaryPoints = summarizeBlockOfText(fileText);
-    return { title: "Document — " + attachmentObj.name, lead: "Analyzed **" + attachmentObj.name + "** locally:", bullets: Array.isArray(summaryPoints) ? summaryPoints : new Array(summaryPoints) };
-  }
-
-  var isFollowup = /^(explain.*like i'?m|simpler|in simple terms|eli5|pros and cons|key points|summarize|bullet points|tell me more|explain more|elaborate|go deeper)/i.test(low);
-  if (isFollowup && priorContext) {
-    var pts = summarizeBlockOfText(priorContext);
-    if (/pros and cons/i.test(low)) return { title: "Pros & Cons — " + (priorTopic || "Topic"), lead: "Balanced evaluation:", bullets: new Array("**Strengths:** Established fundamentals and clear practical utility.", "**Limitations:** Requires weighing trade-offs against specific constraints.") };
-    if (/simpler|simple terms|like i'?m|eli5/i.test(low)) return { title: "Simplified — " + (priorTopic || "Overview"), lead: "In plain terms: " + (Array.isArray(pts) ? pts.at(0) : pts) };
-    return { title: "Key Takeaways — " + (priorTopic || "Summary"), lead: "Core points from this thread:", bullets: Array.isArray(pts) ? pts : new Array(pts) };
-  }
-
-  var mathResult = solveQuickMathOrUnits(q);
-  if (mathResult) {
+  // Check if subject is a Pokémon first for rich structured stats
+  var pokeHit = await fetchPokemonStructuredData(subject);
+  if (pokeHit) {
     return {
-      title: mathResult.title,
-      lead: mathResult.lead,
-      bullets: mathResult.bullets || new Array(),
-      reasoningSteps: mathResult.reasoningSteps || new Array()
+      title: pokeHit.name + " (Pokémon #" + pokeHit.id + ")",
+      description: pokeHit.types + "-type Pokémon · " + pokeHit.role,
+      pokemon: pokeHit,
+      fullText: pokeHit.name + " is a " + pokeHit.types + "-type Pokémon with a Base Stat Total of " + pokeHit.bst + " (HP " + pokeHit.hp + ", Attack " + pokeHit.atk + ", Defense " + pokeHit.def + ", Sp. Atk " + pokeHit.spa + ", Sp. Def " + pokeHit.spd + ", Speed " + pokeHit.spe + ") and abilities: " + pokeHit.abilities + ".",
+      sentences: new Array(
+        pokeHit.name + " is a **" + pokeHit.types + "-type** Pokémon (#" + pokeHit.id + ") classified as a **" + pokeHit.role + "**.",
+        "**Base Stats (Total " + pokeHit.bst + "):** HP " + pokeHit.hp + " · Attack " + pokeHit.atk + " · Defense " + pokeHit.def + " · Sp. Atk " + pokeHit.spa + " · Sp. Def " + pokeHit.spd + " · Speed " + pokeHit.spe + ".",
+        "**Abilities:** " + pokeHit.abilities + "."
+      ),
+      sections: new Array(),
+      sources: new Array({ title: pokeHit.name + " — Bulbapedia", url: pokeHit.sourceUrl })
     };
   }
 
-  if (isGenerativeImageRequest(q)) {
-    return { title: q, lead: "Generated image preview:", generatedImage: { url: buildPollinationsImageUrl(q), prompt: q } };
+  var searchUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(subject) + "&srlimit=6&format=json&origin=*";
+  var ddgUrl = u(["api", "duckduckgo", "com"], [""]) + "?q=" + encodeURIComponent(subject) + "&format=json&no_html=1&skip_disambig=1";
+
+  var res = await Promise.all(new Array(getJsonFast(searchUrl, 3600), getJsonFast(ddgUrl, 3000)));
+  var wData = res.at(0), dData = res.at(1);
+
+  var sources = new Array();
+  var topTitle = null;
+  var matchedHitSnippet = "";
+
+  if (dData && dData.AbstractURL && dData.Heading) {
+    sources.push({ title: dData.Heading + " (" + (dData.AbstractSource || "Reference") + ")", url: dData.AbstractURL });
   }
 
-  var pair = parseComparisonOrOpinion(q);
-  if (pair) {
-    if (threadObj) threadObj.lastTopic = q;
-    var profiles = await Promise.all(new Array(fetchEntityProfile(pair.a), fetchEntityProfile(pair.b)));
-    var pA = profiles.at(0), pB = profiles.at(1);
-    if (threadObj) threadObj.lastContextText = pA.overview + " " + pB.overview;
-    return {
-      title: pA.title + " vs. " + pB.title,
-      lead: toneNote ? "(" + toneNote + ")" : "",
-      verdict: buildOpinionVerdict(pA, pB),
-      reasoningSteps: new Array("Resolved entity A: " + pA.properName, "Resolved entity B: " + pB.properName, "Synthesized attribute matrix & comparative takeaway"),
-      tableData: {
-        colA: pA.title, colB: pB.title,
-        rows: new Array(
-          { attr: "Overview", valA: pA.overview, valB: pB.overview },
-          { attr: "Category", valA: pA.category, valB: pB.category },
-          { attr: "Strengths", valA: pA.traits, valB: pB.traits },
-          { attr: "Background", valA: pA.background, valB: pB.background }
-        )
-      },
-      sources: new Array({ title: pA.sourceLabel, url: pA.url }, { title: pB.sourceLabel, url: pB.url })
-    };
-  }
-
-  if (/^(write|generate|create|build)\s+.*(code|python|html|css|javascript|js|function|button|counter)/i.test(low)) {
-    return { title: q, lead: "Generated snippet:", codeObj: generateCodeBlockForQuery(low) };
-  }
-
-  if (/^(define|definition of|meaning of)\s+/i.test(low)) {
-    var word = q.replace(/^(define|definition of|meaning of)\s+/i, "").replace(/[^a-zA-Z-]/g, "").trim();
-    var dData = word ? await getJsonFast(u(["api", "dictionaryapi", "dev"], ["api", "v2", "entries", "en", encodeURIComponent(word)]), 3400) : null;
-    if (dData && Array.isArray(dData) && dData.at(0)) {
-      var entry = dData.at(0), defs = new Array();
-      (entry.meanings || new Array()).slice(0, 2).forEach(function(m) {
-        if (m.definitions && m.definitions.at(0)) defs.push("**" + m.partOfSpeech + "** — " + m.definitions.at(0).definition);
+  if (wData && wData.query && Array.isArray(wData.query.search)) {
+    wData.query.search.forEach(function(hit) {
+      if (/^list of /i.test(hit.title)) return;
+      var hLow = hit.title.toLowerCase();
+      var isDirectMatch = hLow === subjLow || hLow.indexOf(subjLow) !== -1 || subjLow.indexOf(hLow) !== -1;
+      if (!topTitle && isDirectMatch) topTitle = hit.title;
+      if (!matchedHitSnippet) matchedHitSnippet = String(hit.snippet || "").replace(/<[^>]+>/g, "").trim();
+      sources.push({
+        title: hit.title + " — Wikipedia",
+        url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(hit.title.replace(/ /g, "_"))])
       });
-      return { title: entry.word + (entry.phonetic ? " (" + entry.phonetic + ")" : ""), bullets: defs };
+    });
+  }
+
+  var title = subject, description = "", extractText = "", sections = new Array();
+
+  if (topTitle) {
+    var detailUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(topTitle) + "&redirects=1&prop=extracts|description|pageprops&exchars=4000&explaintext=true&format=json&origin=*";
+    var detailData = await getJsonFast(detailUrl, 3800);
+    if (detailData && detailData.query && detailData.query.pages) {
+      var page = detailData.query.pages[Object.keys(detailData.query.pages).at(0)];
+      if (page && page.extract) {
+        var isDisambig = page.pageprops && typeof page.pageprops.disambiguation !== "undefined";
+        if (!isDisambig && !/may refer to:/i.test(page.extract.slice(0, 220))) {
+          title = page.title || topTitle;
+          description = cleanCategoryLabel(page.description || "");
+          extractText = page.extract;
+
+          var parts = page.extract.split(/\n==+\s*([^=]+?)\s*==+\n/);
+          var introClean = cleanWikiText(parts.at(0));
+          if (introClean) sections.push({ heading: "Overview", text: introClean });
+          for (var i = 1; i < parts.length; i += 2) {
+            var secHead = (parts.at(i) || "").trim();
+            var secBody = cleanWikiText(parts.at(i + 1) || "");
+            if (secHead && secBody && !/^(see also|references|external links|further reading|notes)$/i.test(secHead)) {
+              sections.push({ heading: secHead, text: secBody });
+            }
+          }
+        }
+      }
     }
   }
 
-  var fxMatch = q.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]{3})\s+(?:to|in)\s+([a-zA-Z]{3})$/i);
-  if (fxMatch) {
-    var amt = parseFloat(fxMatch.at(1)), from = fxMatch.at(2).toUpperCase(), to = fxMatch.at(3).toUpperCase();
-    var fx = await getJsonFast(u(["api", "frankfurter", "app"], ["latest"]) + "?amount=" + amt + "&from=" + from + "&to=" + to, 3500);
-    if (fx && fx.rates && fx.rates[to]) return { title: amt.toLocaleString() + " " + from + " to " + to, lead: "**" + fx.rates[to].toLocaleString("en-US", { maximumFractionDigits: 4 }) + " " + to + "** (" + fx.date + ")" };
+  if (!extractText && dData && dData.AbstractText) {
+    title = (dData.Heading && dData.Heading.toLowerCase().indexOf(subjLow) !== -1) ? dData.Heading : subject;
+    extractText = cleanWikiText(dData.AbstractText);
+    sections.push({ heading: "Overview", text: extractText });
   }
 
-  if (low.indexOf("weather") !== -1) {
-    var city = q.replace(/weather\s*(in|for)?/gi, "").replace(/[?]/g, "").trim() || aiState.detectedCity || "Queens, NY";
-    var geo = await getJsonFast(u(["geocoding-api", "open-meteo", "com"], ["v1", "search"]) + "?name=" + encodeURIComponent(city) + "&count=1", 3200);
-    if (geo && geo.results && geo.results.length) {
-      var loc = geo.results.at(0);
-      var w = await getJsonFast(u(["api", "open-meteo", "com"], ["v1", "forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit", 3200);
-      if (w && w.current_weather) return { title: loc.name + (loc.admin1 ? ", " + loc.admin1 : ""), lead: "**" + Math.round(w.current_weather.temperature) + "°F**, wind **" + w.current_weather.windspeed + " mph**" };
-    }
+  var sentences = cleanAndDedupeSentences(sections.length ? sections.at(0).text : extractText, 10);
+  if (!sentences.length && matchedHitSnippet) {
+    sentences = cleanAndDedupeSentences(matchedHitSnippet + ".", 4);
   }
-
-  var byokText = await tryOptionalByokCompletion(q);
-  if (byokText) {
-    var webCardsByok = aiState.webSearchOn !== false ? await run180Search(extractCoreSubject(q)) : new Array();
-    return { title: q, lead: byokText, sources: webCardsByok };
-  }
-
-  var gpuText = await tryWebGpuLocalCompletion(q);
-  if (gpuText) {
-    var webCardsGpu = aiState.webSearchOn !== false ? await run180Search(extractCoreSubject(q)) : new Array();
-    return {
-      title: q,
-      lead: gpuText,
-      sources: webCardsGpu,
-      reasoningSteps: new Array("Executed local in-browser WebGPU / WASM neural inference", aiState.webSearchOn !== false ? "Grounded with 180 Search web sources" : "Offline local mode")
-    };
-  }
-
-  var coreSubject = extractCoreSubject(q);
-  if (threadObj && !isFollowup) threadObj.lastTopic = coreSubject;
-  var results = await Promise.all(new Array(
-    fetchEntityProfile(coreSubject),
-    aiState.webSearchOn !== false ? run180Search(coreSubject) : Promise.resolve(new Array())
-  ));
-  var profile = results.at(0), webCards = results.at(1);
-  if (threadObj) { threadObj.lastContextText = profile.fullExtract || profile.overview; threadObj.lastSections = profile.sections || new Array(); }
-  if (!webCards.length && profile.url) webCards.push({ title: profile.sourceLabel, url: profile.url });
-
-  var insightBullets = new Array();
-  if (profile.category && profile.category !== "Topic") insightBullets.push("**Category:** " + profile.category);
-  if (profile.traits) insightBullets.push(profile.traits);
-  if (profile.background && profile.background !== "Verified via 180 Search.") insightBullets.push(profile.background);
 
   return {
-    title: profile.title,
-    lead: (toneNote ? "(" + toneNote + ") " : "") + profile.overview,
-    bullets: insightBullets,
-    sources: webCards,
-    chips: aiState.betaChips !== false ? new Array("Simplify this", "Pros and cons", "Key points") : new Array()
+    title: title,
+    description: description,
+    fullText: cleanWikiText(extractText || matchedHitSnippet),
+    sentences: sentences,
+    sections: sections,
+    sources: sources.slice(0, 4)
   };
 }
 
-async function generate180AiResponse(promptText, threadObj, attachmentObj) {
-  var q = (promptText || "").trim();
-  if (aiState.betaMultiStep !== false && !attachmentObj && !parseComparisonOrOpinion(q) && /\s+and\s+/i.test(q) && q.split(/\s+and\s+/i).length === 2) {
-    var parts = q.split(/\s+and\s+/i);
-    if (parts.at(0).length >= 5 && parts.at(1).length >= 5) {
-      var subRes = await Promise.all(new Array(generateSingleSubResponse(parts.at(0), threadObj, null), generateSingleSubResponse(parts.at(1), threadObj, null)));
-      var r1 = subRes.at(0), r2 = subRes.at(1);
-      var combinedBullets = new Array("**" + (r1.title || parts.at(0)) + ":** " + (r1.lead || ""), "**" + (r2.title || parts.at(1)) + ":** " + (r2.lead || ""));
-      return {
-        title: (r1.title || parts.at(0)) + " + " + (r2.title || parts.at(1)),
-        lead: "Multi-step synthesis:",
-        bullets: combinedBullets,
-        reasoningSteps: new Array(
-          "Decomposed compound query into 2 parallel sub-tasks",
-          "Sub-task 1: " + parts.at(0).trim(),
-          "Sub-task 2: " + parts.at(1).trim(),
-          "Merged verified findings into unified card"
-        ),
-        sources: (r1.sources || new Array()).concat(r2.sources || new Array()).slice(0, 4)
-      };
-    }
+function buildSmartFollowUpChips(query, title, sections, isPokemonCmp) {
+  var qLow = (query || "").toLowerCase();
+  var subj = title || extractCoreSubject(query);
+  var chips = new Array();
+
+  if (isPokemonCmp) {
+    chips.push({ label: "Which is better overall?", prompt: "Which one is better overall and why?" });
+    chips.push({ label: "Compare Charizard vs Blastoise", prompt: "Charizard vs Blastoise" });
+    return chips;
   }
-  return generateSingleSubResponse(q, threadObj, attachmentObj);
+
+  if (/^(?:plot|graph|derivative|integrate|solve|stats|\d+\s*!)/i.test(qLow)) {
+    chips.push({ label: "Plot 3x³ − 4x + 5", prompt: "plot 3x^3 - 4x + 5" });
+    chips.push({ label: "Derivative of x³ − 4x", prompt: "derivative of x^3 - 4x" });
+    chips.push({ label: "Integrate x² [0, 3]", prompt: "integrate x^2 from 0 to 3" });
+    return chips;
+  }
+
+  if (/\bvs\.?\b|\bversus\b|\bcompare\b/i.test(qLow)) {
+    chips.push({ label: "Which one is better?", prompt: "Which one is better overall and why?" });
+    chips.push({ label: "Key trade-offs", prompt: "What are the main trade-offs between " + subj + "?" });
+    return chips;
+  }
+
+  chips.push({ label: "Simplify this", prompt: "Explain " + subj + " in simple terms" });
+  if (sections && sections.length > 1) {
+    var nextSec = sections.at(1).heading;
+    chips.push({ label: nextSec, prompt: "Tell me about " + nextSec + " of " + subj });
+  } else {
+    chips.push({ label: "Pros and cons", prompt: "What are the main advantages and limitations of " + subj + "?" });
+  }
+  chips.push({ label: "Key facts", prompt: "Give me the 4 most important facts about " + subj });
+  return chips.slice(0, 3);
 }
 
 /* =========================================================
-   4. RENDER TURN CARDS, CHART.JS, SANDBOX, TTS & RELEASE NOTES
+   4. CSV PARSER, CHART.JS RENDERER & CODE SANDBOX
    ========================================================= */
-function formatRichText(str) {
-  return escapeHtml(str)
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-    .replace(/\n\n/g, "</p><p class='turn-prose'>")
-    .replace(/\n/g, "<br>");
+function parseCsvDataForChart(csvText) {
+  var lines = String(csvText || "").trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) return null;
+  var headers = lines.at(0).split(",").map(function(h) { return h.trim().replace(/^"|"$/g, ""); });
+  var labels = new Array();
+  var values = new Array();
+  var numColIdx = -1;
+
+  for (var r = 1; r < Math.min(lines.length, 30); r++) {
+    var cols = lines.at(r).split(",").map(function(c) { return c.trim().replace(/^"|"$/g, ""); });
+    if (cols.length < 2) continue;
+    if (numColIdx === -1) {
+      for (var c = 1; c < cols.length; c++) {
+        if (!isNaN(parseFloat(cols.at(c)))) { numColIdx = c; break; }
+      }
+    }
+    if (numColIdx !== -1 && !isNaN(parseFloat(cols.at(numColIdx)))) {
+      labels.push(cols.at(0) || ("Row " + r));
+      values.push(parseFloat(cols.at(numColIdx)));
+    }
+  }
+  if (values.length < 2) return null;
+  return {
+    type: "bar",
+    labels: labels,
+    seriesLabel: headers.at(numColIdx) || "Value",
+    values: values,
+    fillArea: false
+  };
 }
 
-function buildThreadMarkdown(thread) {
-  var lines = new Array("# " + (thread.title || "180 AI Thread"), "");
-  (thread.entries || new Array()).forEach(function(item) {
-    lines.push("## " + (item.title || item.rawQuery), "");
-    if (item.lead) lines.push(item.lead, "");
-    if (item.verdict) lines.push("> " + item.verdict, "");
-    if (Array.isArray(item.bullets) && item.bullets.length) {
-      item.bullets.forEach(function(b) { lines.push("- " + b); });
-      lines.push("");
+function renderChartInsideContainer(containerEl, chartData) {
+  if (!containerEl || !chartData || typeof Chart === "undefined") return;
+  var box = document.createElement("div");
+  box.className = "csv-chart-box";
+  var canvas = document.createElement("canvas");
+  box.appendChild(canvas);
+  containerEl.appendChild(box);
+
+  var isDark = document.body.classList.contains("theme-dark");
+  var tickColor = isDark ? "#9ca3af" : "#475569";
+  var gridColor = isDark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.07)";
+  var chartType = chartData.type === "line" ? "line" : "bar";
+
+  new Chart(canvas.getContext("2d"), {
+    type: chartType,
+    data: {
+      labels: chartData.labels,
+      datasets: new Array({
+        label: chartData.seriesLabel,
+        data: chartData.values,
+        borderColor: "#ff6363",
+        backgroundColor: chartType === "line"
+          ? (chartData.fillArea ? "rgba(255, 99, 99, 0.24)" : "rgba(255, 99, 99, 0.14)")
+          : "rgba(255, 99, 99, 0.72)",
+        borderWidth: 2,
+        pointRadius: chartType === "line" ? 2 : 0,
+        pointHoverRadius: 4,
+        tension: 0.25,
+        fill: chartType === "line" ? Boolean(chartData.fillArea) : false,
+        borderRadius: chartType === "bar" ? 5 : 0
+      })
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: tickColor, font: { size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { color: tickColor, font: { size: 10 }, maxTicksLimit: 11 }, grid: { color: gridColor } },
+        y: { ticks: { color: tickColor, font: { size: 10 } }, grid: { color: gridColor } }
+      }
     }
-    if (item.codeObj && item.codeObj.code) lines.push("```", item.codeObj.code, "```", "");
   });
-  return lines.join("\n");
+}
+
+function generateLocalCodeSnippet(promptText) {
+  var low = (promptText || "").toLowerCase();
+  if (/python|def |fibonacci|sort|algorithm/.test(low)) {
+    return {
+      lang: "python",
+      code: 'def fibonacci(n: int) -> list[int]:\n    seq = [0, 1]\n    while len(seq) < n:\n        seq.append(seq[-1] + seq[-2])\n    return seq[:n]\n\nprint("First 10 Fibonacci numbers:", fibonacci(10))'
+    };
+  }
+  if (/html|css|button|counter|card|form|page|web/.test(low)) {
+    return {
+      lang: "html",
+      code: '<!DOCTYPE html>\n<html>\n<body style="font-family:-apple-system,sans-serif;display:flex;gap:10px;align-items:center;padding:18px;background:#16171b;color:#f4f5f7;">\n  <button id="btn" style="padding:8px 16px;border-radius:8px;border:none;background:#ff6363;color:#fff;font-weight:600;cursor:pointer;">Clicks: 0</button>\n  <script>\n    let count = 0;\n    document.getElementById("btn").onclick = function() {\n      count++;\n      this.textContent = "Clicks: " + count;\n    };\n  <\/script>\n</body>\n</html>'
+    };
+  }
+  return {
+    lang: "javascript",
+    code: 'function summarizeNumbers(nums) {\n  const total = nums.reduce((a, b) => a + b, 0);\n  return { count: nums.length, total, average: +(total / nums.length).toFixed(2) };\n}\nconsole.log(summarizeNumbers([14, 28, 35, 42, 56]));'
+  };
+}
+
+function attachCodeSandbox(container, codeObj) {
+  var shell = document.createElement("div");
+  shell.className = "code-shell";
+  var isHtml = codeObj.lang === "html";
+  var isJs = codeObj.lang === "javascript" || codeObj.lang === "js";
+  var runBtnHtml = (isHtml || isJs) ? '<button type="button" class="mini-pill run-code-btn">Run Code</button>' : "";
+
+  shell.innerHTML =
+    '<div class="code-header">' +
+      '<span>' + escapeHtml((codeObj.lang || "code").toUpperCase()) + '</span>' +
+      '<div style="display:flex;gap:6px;">' +
+        runBtnHtml +
+        '<button type="button" class="mini-pill copy-code-btn">Copy</button>' +
+      '</div>' +
+    '</div>' +
+    '<pre class="ai-code-box"><code>' + escapeHtml(codeObj.code) + '</code></pre>' +
+    '<iframe class="sandbox-frame" sandbox="allow-scripts"></iframe>' +
+    '<div class="js-console-out"></div>';
+
+  container.appendChild(shell);
+
+  var copyBtn = shell.querySelector(".copy-code-btn");
+  if (copyBtn) {
+    copyBtn.onclick = function() {
+      navigator.clipboard.writeText(codeObj.code);
+      copyBtn.textContent = "Copied";
+      setTimeout(function() { copyBtn.textContent = "Copy"; }, 1400);
+    };
+  }
+
+  var runBtn = shell.querySelector(".run-code-btn");
+  if (runBtn) {
+    runBtn.onclick = function() {
+      if (isHtml) {
+        var frame = shell.querySelector(".sandbox-frame");
+        frame.classList.add("open");
+        frame.srcdoc = codeObj.code;
+      } else if (isJs) {
+        var outBox = shell.querySelector(".js-console-out");
+        outBox.classList.add("open");
+        var logs = new Array();
+        var fakeConsole = {
+          log: function() {
+            logs.push(Array.prototype.slice.call(arguments).map(function(x) {
+              return typeof x === "object" ? JSON.stringify(x) : String(x);
+            }).join(" "));
+          }
+        };
+        try {
+          Function("console", codeObj.code)(fakeConsole);
+          outBox.textContent = logs.length ? "Output: " + logs.join(" | ") : "Executed successfully.";
+        } catch (err) {
+          outBox.textContent = "Error: " + err.message;
+        }
+      }
+    };
+  }
+}
+
+function formatRichText(text) {
+  return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+
+function renderEntryCard(entry, isLastEntry) {
+  var block = document.createElement("article");
+  block.className = "turn-block";
+
+  if (entry.query) {
+    var qBadge = document.createElement("div");
+    qBadge.className = "turn-query-badge";
+    qBadge.textContent = entry.query;
+    block.appendChild(qBadge);
+  }
+
+  if (entry.title) {
+    var h = document.createElement("h2");
+    h.className = "turn-heading";
+    h.textContent = entry.title;
+    block.appendChild(h);
+  }
+
+  if (Array.isArray(entry.reasoningSteps) && entry.reasoningSteps.length) {
+    var det = document.createElement("details");
+    det.className = "reasoning-accordion";
+    var sum = document.createElement("summary");
+    sum.textContent = "Thinking / Sub-tasks (" + entry.reasoningSteps.length + " steps)";
+    det.appendChild(sum);
+    var ol = document.createElement("ol");
+    ol.className = "reasoning-steps";
+    entry.reasoningSteps.forEach(function(st) {
+      var li = document.createElement("li");
+      li.textContent = st;
+      ol.appendChild(li);
+    });
+    det.appendChild(ol);
+    block.appendChild(det);
+  }
+
+  if (entry.lead) {
+    var p = document.createElement("p");
+    p.className = "turn-prose";
+    p.innerHTML = formatRichText(entry.lead);
+    block.appendChild(p);
+  }
+
+  if (entry.verdict) {
+    var v = document.createElement("div");
+    v.className = "turn-verdict";
+    v.innerHTML = formatRichText(entry.verdict);
+    block.appendChild(v);
+  }
+
+  if (entry.comparison) {
+    var wrap = document.createElement("div");
+    wrap.className = "compare-table-wrap";
+    var rowsHtml = entry.comparison.rows.map(function(r) {
+      return "<tr><td><strong>" + escapeHtml(r.label) + "</strong></td><td>" + escapeHtml(r.valA) + "</td><td>" + escapeHtml(r.valB) + "</td></tr>";
+    }).join("");
+    wrap.innerHTML = '<table class="compare-table"><thead><tr><th>Attribute</th><th>' + escapeHtml(entry.comparison.nameA) + '</th><th>' + escapeHtml(entry.comparison.nameB) + '</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+    block.appendChild(wrap);
+  }
+
+  if (Array.isArray(entry.bullets) && entry.bullets.length) {
+    var ul = document.createElement("ul");
+    ul.className = "turn-list";
+    entry.bullets.forEach(function(b) {
+      var li = document.createElement("li");
+      li.innerHTML = formatRichText(b);
+      ul.appendChild(li);
+    });
+    block.appendChild(ul);
+  }
+
+  if (entry.chartData) renderChartInsideContainer(block, entry.chartData);
+  if (entry.codeBlock) attachCodeSandbox(block, entry.codeBlock);
+
+  if (isLastEntry && aiState.betaChips !== false && Array.isArray(entry.followUps) && entry.followUps.length) {
+    var chipsRow = document.createElement("div");
+    chipsRow.className = "followup-chips";
+    entry.followUps.forEach(function(ch) {
+      var cBtn = document.createElement("button");
+      cBtn.type = "button";
+      cBtn.className = "mini-pill";
+      cBtn.textContent = ch.label;
+      cBtn.onclick = function() { executePrompt(ch.prompt); };
+      chipsRow.appendChild(cBtn);
+    });
+    block.appendChild(chipsRow);
+  }
+
+  if (Array.isArray(entry.sources) && entry.sources.length) {
+    var srcRow = document.createElement("div");
+    srcRow.className = "turn-sources";
+    entry.sources.forEach(function(s) {
+      var a = document.createElement("a");
+      a.className = "source-pill";
+      a.href = s.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = s.title;
+      srcRow.appendChild(a);
+    });
+    block.appendChild(srcRow);
+  }
+
+  var actRow = document.createElement("div");
+  actRow.className = "turn-actions";
+
+  var speakBtn = document.createElement("button");
+  speakBtn.type = "button";
+  speakBtn.className = "mini-pill";
+  speakBtn.textContent = "Read Aloud";
+  speakBtn.onclick = function() {
+    if (!("speechSynthesis" in window)) return;
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      speakBtn.textContent = "Read Aloud";
+      return;
+    }
+    var fullSpoken = new Array(entry.title, entry.lead, entry.verdict).concat(entry.bullets || new Array()).filter(Boolean).join(". ").replace(/\*\*/g, "");
+    var utter = new SpeechSynthesisUtterance(fullSpoken);
+    utter.onend = function() { speakBtn.textContent = "Read Aloud"; };
+    speakBtn.textContent = "Stop";
+    window.speechSynthesis.speak(utter);
+  };
+  actRow.appendChild(speakBtn);
+
+  var copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "mini-pill";
+  copyBtn.textContent = "Copy";
+  copyBtn.onclick = function() {
+    var txt = new Array(entry.title, entry.lead, entry.verdict).concat(entry.bullets || new Array()).filter(Boolean).join("\n");
+    navigator.clipboard.writeText(txt);
+    copyBtn.textContent = "Copied";
+    setTimeout(function() { copyBtn.textContent = "Copy"; }, 1400);
+  };
+  actRow.appendChild(copyBtn);
+
+  var regenBtn = document.createElement("button");
+  regenBtn.type = "button";
+  regenBtn.className = "mini-pill";
+  regenBtn.textContent = "Regenerate";
+  regenBtn.onclick = function() {
+    var thr = getActiveThread();
+    var idx = thr.entries.indexOf(entry);
+    if (idx !== -1) thr.entries.splice(idx, 1);
+    executePrompt(entry.query);
+  };
+  actRow.appendChild(regenBtn);
+
+  var pinBtn = document.createElement("button");
+  pinBtn.type = "button";
+  pinBtn.className = "mini-pill";
+  pinBtn.textContent = "Pin";
+  pinBtn.onclick = function() {
+    if (!Array.isArray(aiState.pinned)) aiState.pinned = new Array();
+    aiState.pinned.unshift({ title: entry.title || entry.query, query: entry.query });
+    saveAiState();
+    renderSidebar();
+    pinBtn.textContent = "Pinned";
+  };
+  actRow.appendChild(pinBtn);
+
+  block.appendChild(actRow);
+  return block;
 }
 
 function renderFeed() {
-  var thread = getActiveThread();
-  var isEmpty = !thread.entries || !thread.entries.length;
-  document.body.classList.toggle("is-empty", isEmpty);
-
+  var activeThread = getActiveThread();
   var col = document.getElementById("messagesColumn");
   if (!col) return;
   col.innerHTML = "";
-  if (isEmpty) return;
-
-  thread.entries.forEach(function(item, entryIdx) {
-    var block = document.createElement("article");
-    block.className = "turn-block";
-
-    var html = '<div class="turn-query-badge">' + formatRichText(item.rawQuery) + '</div>' +
-      '<h2 class="turn-heading">' + formatRichText(item.title || item.rawQuery) + '</h2>';
-
-    if (Array.isArray(item.reasoningSteps) && item.reasoningSteps.length) {
-      html += '<details class="reasoning-accordion"><summary>Thinking / Sub-tasks (' + item.reasoningSteps.length + ' steps)</summary>' +
-        '<ol class="reasoning-steps">' + item.reasoningSteps.map(function(st) { return "<li>" + formatRichText(st) + "</li>"; }).join("") + '</ol></details>';
-    }
-
-    if (item.lead) html += '<p class="turn-prose">' + formatRichText(item.lead) + '</p>';
-    if (item.verdict) html += '<div class="turn-verdict">' + formatRichText(item.verdict) + '</div>';
-
-    if (item.generatedImage && item.generatedImage.url) {
-      html += '<div class="gen-image-card"><img src="' + escapeHtml(item.generatedImage.url) + '" alt="' + escapeHtml(item.generatedImage.prompt) + '" /></div>';
-    }
-
-    if (Array.isArray(item.bullets) && item.bullets.length) {
-      html += '<ul class="turn-list">' + item.bullets.map(function(b) { return "<li>" + formatRichText(b) + "</li>"; }).join("") + '</ul>';
-    }
-
-    if (item.csvGrid) {
-      if (item.csvGrid.chartData) {
-        html += '<div class="csv-chart-box"><canvas class="csv-chart-canvas"></canvas></div>';
-      }
-      html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr>' +
-        item.csvGrid.headers.map(function(h) { return "<th>" + escapeHtml(h) + "</th>"; }).join("") +
-        '</tr></thead><tbody>' +
-        item.csvGrid.bodyRows.map(function(r) { return "<tr>" + r.map(function(c) { return "<td>" + escapeHtml(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
-        '</tbody></table></div>';
-    }
-
-    if (item.codeObj && item.codeObj.code) {
-      var safeCode = escapeHtml(item.codeObj.code);
-      html += '<div class="code-shell"><div class="code-header"><span>' + escapeHtml(item.codeObj.lang || "Code") + '</span><div style="display:flex;gap:6px;">' +
-        (item.codeObj.runnable ? '<button type="button" class="mini-pill run-code-btn">Run preview</button>' : '') +
-        (item.codeObj.jsExec ? '<button type="button" class="mini-pill run-js-btn">Run JS</button>' : '') +
-        '<button type="button" class="mini-pill code-copy-btn">Copy code</button></div></div>' +
-        '<pre class="ai-code-box">' + safeCode + '</pre>' +
-        (item.codeObj.runnable ? '<iframe class="sandbox-frame" sandbox="allow-scripts"></iframe>' : '') +
-        (item.codeObj.jsExec ? '<div class="js-console-out"></div>' : '') +
-        '</div>';
-    }
-
-    if (item.tableData) {
-      html += '<div class="compare-table-wrap"><table class="compare-table"><thead><tr><th>Attribute</th><th>' + escapeHtml(item.tableData.colA) + '</th><th>' + escapeHtml(item.tableData.colB) + '</th></tr></thead><tbody>' +
-        item.tableData.rows.map(function(r) { return '<tr><td>' + escapeHtml(r.attr) + '</td><td>' + escapeHtml(r.valA) + '</td><td>' + escapeHtml(r.valB) + '</td></tr>'; }).join("") +
-        '</tbody></table></div>';
-    }
-
-    if (Array.isArray(item.chips) && item.chips.length) {
-      html += '<div class="followup-chips">' + item.chips.map(function(ch) {
-        return '<button type="button" class="mini-pill chip-btn" data-chip="' + escapeHtml(ch) + '">' + escapeHtml(ch) + '</button>';
-      }).join("") + '</div>';
-    }
-
-    if (Array.isArray(item.sources) && item.sources.length) {
-      html += '<div class="turn-sources">' + item.sources.map(function(s) {
-        return '<a class="source-pill" href="' + escapeHtml(s.url) + '" target="_blank" rel="noopener">' + escapeHtml(s.title) + '</a>';
-      }).join("") + '</div>';
-    }
-
-    html += '<div class="turn-actions">' +
-      '<button type="button" class="mini-pill speak-btn" title="Read response aloud">Read Aloud</button>' +
-      '<button type="button" class="mini-pill copy-btn">Copy</button>' +
-      '<button type="button" class="mini-pill regen-btn">Regenerate</button>' +
-      '<button type="button" class="mini-pill pin-btn">Pin</button>' +
-    '</div>';
-
-    block.innerHTML = html;
-
-    if (item.csvGrid && item.csvGrid.chartData && typeof window.Chart === "function") {
-      var canvasEl = block.querySelector(".csv-chart-canvas");
-      if (canvasEl) {
-        new window.Chart(canvasEl, {
-          type: "bar",
-          data: {
-            labels: item.csvGrid.chartData.labels,
-            datasets: new Array({
-              label: item.csvGrid.chartData.seriesLabel,
-              data: item.csvGrid.chartData.values,
-              backgroundColor: "rgba(0, 122, 255, 0.78)",
-              borderRadius: 6
-            })
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: true } }
-          }
-        });
-      }
-    }
-
-    block.querySelectorAll(".chip-btn").forEach(function(cBtn) {
-      cBtn.onclick = function() { executePrompt(cBtn.getAttribute("data-chip")); };
-    });
-
-    var runCodeBtn = block.querySelector(".run-code-btn");
-    if (runCodeBtn && item.codeObj) {
-      runCodeBtn.onclick = function() {
-        var frame = block.querySelector(".sandbox-frame");
-        if (!frame) return;
-        var isOpen = frame.classList.toggle("open");
-        runCodeBtn.textContent = isOpen ? "Hide preview" : "Run preview";
-        if (isOpen) frame.srcdoc = item.codeObj.code;
-      };
-    }
-
-    var runJsBtn = block.querySelector(".run-js-btn");
-    if (runJsBtn && item.codeObj) {
-      runJsBtn.onclick = function() {
-        var outBox = block.querySelector(".js-console-out");
-        if (!outBox) return;
-        var logs = new Array();
-        var customConsole = { log: function() { logs.push(Array.from(arguments).join(" ")); } };
-        try {
-          var fn = new Function("console", item.codeObj.code);
-          var ret = fn(customConsole);
-          if (ret !== undefined) logs.push(String(ret));
-          outBox.textContent = logs.length ? logs.join("\n") : "Executed (no output)";
-        } catch (err) { outBox.textContent = "Error: " + err.message; }
-        outBox.classList.add("open");
-      };
-    }
-
-    var codeCopyBtn = block.querySelector(".code-copy-btn");
-    if (codeCopyBtn && item.codeObj) {
-      codeCopyBtn.onclick = function() {
-        navigator.clipboard.writeText(item.codeObj.code);
-        codeCopyBtn.textContent = "Copied";
-        setTimeout(function() { codeCopyBtn.textContent = "Copy code"; }, 1200);
-      };
-    }
-
-    var speakBtn = block.querySelector(".speak-btn");
-    if (speakBtn) {
-      speakBtn.onclick = function() {
-        if (!("speechSynthesis" in window)) return;
-        if (window.speechSynthesis.speaking) {
-          window.speechSynthesis.cancel();
-          speakBtn.textContent = "Read Aloud";
-          return;
-        }
-        var textToRead = [item.title, item.lead, item.verdict].concat(item.bullets || new Array()).filter(Boolean).join(". ").replace(/\*/g, "");
-        var utter = new SpeechSynthesisUtterance(textToRead);
-        utter.onend = function() { speakBtn.textContent = "Read Aloud"; };
-        speakBtn.textContent = "Stop Audio";
-        window.speechSynthesis.speak(utter);
-      };
-    }
-
-    var copyBtn = block.querySelector(".copy-btn");
-    if (copyBtn) {
-      copyBtn.onclick = function() {
-        navigator.clipboard.writeText(block.innerText);
-        copyBtn.textContent = "Copied";
-        setTimeout(function() { copyBtn.textContent = "Copy"; }, 1200);
-      };
-    }
-
-    var regenBtn = block.querySelector(".regen-btn");
-    if (regenBtn) {
-      regenBtn.onclick = async function() {
-        regenBtn.textContent = "Refreshing...";
-        var updated = await generate180AiResponse(item.rawQuery, thread, null);
-        thread.entries[entryIdx] = Object.assign({ rawQuery: item.rawQuery }, updated);
-        saveAiState();
-        renderFeed();
-      };
-    }
-
-    var pinBtn = block.querySelector(".pin-btn");
-    if (pinBtn) {
-      pinBtn.onclick = function() {
-        var exists = aiState.pinned.some(function(p) { return p.query === item.rawQuery; });
-        if (!exists) {
-          aiState.pinned.unshift({ title: item.title || item.rawQuery, query: item.rawQuery });
-          saveAiState();
-          renderSidebar();
-        }
-        pinBtn.textContent = "Pinned";
-      };
-    }
-
-    col.appendChild(block);
+  var list = activeThread.entries || new Array();
+  list.forEach(function(item, idx) {
+    col.appendChild(renderEntryCard(item, idx === list.length - 1));
   });
-
   var scrollEl = document.getElementById("feedScroll");
   if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 }
+/* =========================================================
+   5. BRAIN-EVOLVED QUERY EXECUTION PIPELINE & CODENAME RELEASES
+   ========================================================= */
+async function callOpenAiCompatibleApi(apiKey, promptText, contextText) {
+  var sysMsg = "You are 180 AI (Project Helix), an analytical assistant built by 180 Digital, Co. Give clear, structured, accurate answers.";
+  if (aiState.toneInstruction) sysMsg += " User instruction: " + aiState.toneInstruction;
+  if (contextText) sysMsg += "\n\nContext:\n" + contextText.slice(0, 3000);
 
-async function executePrompt(rawText) {
-  var text = (rawText || "").trim();
-  var attachmentObj = aiState.pendingAttachment;
-  if (!text && !attachmentObj) return;
+  var res = await fetch(u(["api", "openai", "com"], ["v1", "chat", "completions"]), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + apiKey
+    },
+    body: JSON.stringify({
+      model: "gpt-4o-mini",
+      messages: new Array(
+        { role: "system", content: sysMsg },
+        { role: "user", content: promptText }
+      ),
+      temperature: 0.4
+    })
+  });
+  if (!res.ok) throw new Error("API HTTP " + res.status);
+  var data = await res.json();
+  return data.choices.at(0).message.content.trim();
+}
 
-  aiState.pendingAttachment = null;
-  renderAttachmentBar();
+function synthesizeCleanComparisonVerdict(profA, profB) {
+  var catA = profA.description ? (" (" + profA.description.toLowerCase() + ")") : "";
+  var catB = profB.description ? (" (" + profB.description.toLowerCase() + ")") : "";
+  return "**Takeaway:** **" + profA.title + "**" + catA + " and **" + profB.title + "**" + catB + " serve different priorities—choose **" + profA.title + "** for its core strengths outlined below, or **" + profB.title + "** if its ecosystem and design better match your workflow.";
+}
 
-  var displayQuery = text || ("Analyze " + attachmentObj.name);
+async function executePrompt(rawPrompt) {
+  var prompt = (rawPrompt || "").trim();
+  var att = aiState.pendingAttachment;
+  if (!prompt && !att) return;
+  if (!prompt && att) prompt = "Analyze attached file: " + att.name;
+
   var thread = getActiveThread();
-  if (thread.title === "New thread") {
-    thread.title = displayQuery.length > 26 ? displayQuery.slice(0, 26) + "..." : displayQuery;
+  if (!thread.entries.length) {
+    thread.title = prompt.slice(0, 42);
   }
-  saveAiState();
+
+  var resolvedQuery = resolveCoreferences(prompt, thread);
+  var qLow = resolvedQuery.toLowerCase();
+
+  var loadingEntry = {
+    query: prompt,
+    title: "Thinking...",
+    lead: "Synthesizing via " + CURRENT_CODENAME + "...",
+    bullets: new Array()
+  };
+  thread.entries.push(loadingEntry);
   renderSidebar();
+  renderFeed();
 
-  document.body.classList.remove("is-empty");
-  var col = document.getElementById("messagesColumn");
-  var pending = document.createElement("article");
-  pending.className = "turn-block";
-  pending.innerHTML = '<div class="turn-query-badge">' + formatRichText(displayQuery) + '</div><p class="turn-prose" style="color:var(--text-tertiary);">' + (aiState.webGpuOn ? "Running WebGPU local model..." : "Working...") + '</p>';
-  col.appendChild(pending);
+  var finalEntry = {
+    query: prompt,
+    title: resolvedQuery,
+    lead: "",
+    verdict: "",
+    bullets: new Array(),
+    sources: new Array(),
+    reasoningSteps: new Array(),
+    followUps: new Array(),
+    chartData: null,
+    codeBlock: null,
+    comparison: null
+  };
 
-  var scrollEl = document.getElementById("feedScroll");
-  if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+  try {
+    // 1. Attached File Analysis
+    if (att) {
+      aiState.pendingAttachment = null;
+      renderAttachmentBar();
+      finalEntry.title = "File Analysis: " + att.name;
+      if (att.name.toLowerCase().endsWith(".csv") && att.text) {
+        var csvChart = parseCsvDataForChart(att.text);
+        if (csvChart) {
+          finalEntry.chartData = csvChart;
+          finalEntry.lead = "Parsed **" + csvChart.values.length + " rows** from **" + att.name + "** and generated an interactive chart.";
+        }
+      }
+      if (!finalEntry.lead) {
+        var lines = (att.text || "").split(/\r?\n/);
+        finalEntry.lead = "Loaded **" + att.name + "** (" + lines.length + " lines, " + (att.text || "").length + " characters).";
+        finalEntry.codeBlock = {
+          lang: att.name.split(".").pop() || "text",
+          code: (att.text || "").slice(0, 1800)
+        };
+      }
+      thread.lastContextText = (att.text || "").slice(0, 3000);
+      thread.lastTopic = att.name;
+    }
+    // 2. Follow-Up Verdict Synthesis ("Which one is better overall and why?")
+    else if (/\b(?:which\s+(?:one|is)\s+better|who\s+wins|summarize\s+winner)\b/i.test(qLow) && thread.lastComparisonVerdict) {
+      finalEntry.title = "Recommendation: " + (thread.lastTopic || "Comparison Summary");
+      finalEntry.lead = thread.lastComparisonVerdict.replace(/^\*\*Verdict —\s*/i, "**").replace(/^\*\*Takeaway:\*\*\s*/i, "");
+      finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, thread.lastTopic, new Array(), false);
+    }
+    // 3. Instant Symbolic Math, Calculus & Project Helix 2D Function Plotter
+    else {
+      var mathResult = solveQuickMathOrUnits(resolvedQuery);
+      if (mathResult) {
+        finalEntry.title = mathResult.title;
+        finalEntry.lead = mathResult.lead;
+        finalEntry.bullets = mathResult.bullets || new Array();
+        finalEntry.chartData = mathResult.chartData || null;
+        finalEntry.reasoningSteps = aiState.betaMultiStep !== false ? (mathResult.reasoningSteps || new Array()) : new Array();
+        finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, mathResult.title, new Array(), false);
+      }
+      // 4. Code Generation Request
+      else if (/\b(?:write|generate|create|build|code)\b.*\b(?:code|script|function|html|css|js|javascript|python|button|counter|app)\b/i.test(qLow)) {
+        var codeObj = generateLocalCodeSnippet(resolvedQuery);
+        finalEntry.title = "Code Sandbox: " + extractCoreSubject(resolvedQuery);
+        finalEntry.lead = "Generated a runnable **" + codeObj.lang.toUpperCase() + "** snippet. Click **Run Code** to preview live:";
+        finalEntry.codeBlock = codeObj;
+        finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, finalEntry.title, new Array(), false);
+      }
+      // 5. Domain-Aware Side-by-Side Comparison ("Flareon vs Ninetales", "Compare X vs Y")
+      else if (/\b(?:vs\.?|versus)\b/i.test(resolvedQuery)) {
+        var cleanedCmp = resolvedQuery.replace(/^compare\s+/i, "").replace(/[?.]+$/g, "");
+        var sides = cleanedCmp.split(/\s+(?:vs\.?|versus)\s+/i);
+        var sideA = (sides.at(0) || "Option A").trim();
+        var sideB = (sides.at(1) || "Option B").trim();
 
-  var reply = await generate180AiResponse(text, thread, attachmentObj);
-  pending.remove();
+        // Check Pokémon domain first for live base stats & objective battle verdict
+        var pokePair = await Promise.all(new Array(fetchPokemonStructuredData(sideA), fetchPokemonStructuredData(sideB)));
+        var pA = pokePair.at(0), pB = pokePair.at(1);
 
-  thread.entries.push(Object.assign({ rawQuery: displayQuery }, reply));
+        if (pA && pB) {
+          var pokeCmp = buildPokemonComparisonResult(pA, pB);
+          if (aiState.betaMultiStep !== false) {
+            finalEntry.reasoningSteps = new Array(
+              "Detected Pokémon domain for " + pA.name + " and " + pB.name,
+              "Retrieved live Base Stats, Typing, and Abilities from PokéAPI",
+              "Weighted Base Stat Totals, Speed tiers, and competitive abilities to determine winner"
+            );
+          }
+          finalEntry.title = pokeCmp.title;
+          finalEntry.verdict = pokeCmp.verdict;
+          finalEntry.comparison = pokeCmp.comparison;
+          finalEntry.sources = pokeCmp.sources;
+          finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, pA.name + " vs " + pB.name, new Array(), true);
+          thread.lastTopic = pA.name + " vs " + pB.name;
+          thread.lastComparisonVerdict = pokeCmp.verdict;
+        } else {
+          if (aiState.betaMultiStep !== false) {
+            finalEntry.reasoningSteps = new Array(
+              "Decomposed comparison into two entities: " + sideA + " and " + sideB,
+              "Fetched structured profiles in parallel",
+              "Synthesized attribute comparison matrix and clean takeaway"
+            );
+          }
+
+          var both = await Promise.all(new Array(fetchRichTopicProfile(sideA), fetchRichTopicProfile(sideB)));
+          var profA = both.at(0), profB = both.at(1);
+
+          finalEntry.title = profA.title + " vs. " + profB.title;
+          var sumA = profA.sentences.at(0) || ("Profile for " + profA.title);
+          var sumB = profB.sentences.at(0) || ("Profile for " + profB.title);
+          var detailA = profA.sentences.at(1) || profA.description || "Established capabilities in its category";
+          var detailB = profB.sentences.at(1) || profB.description || "Strong alternative in its category";
+
+          finalEntry.verdict = synthesizeCleanComparisonVerdict(profA, profB);
+          finalEntry.comparison = {
+            nameA: profA.title,
+            nameB: profB.title,
+            rows: new Array(
+              { label: "Overview", valA: sumA, valB: sumB },
+              { label: "Category", valA: profA.description || "General", valB: profB.description || "General" },
+              { label: "Key Details", valA: detailA, valB: detailB },
+              { label: "Context", valA: profA.sentences.at(2) || sumA, valB: profB.sentences.at(2) || sumB }
+            )
+          };
+          finalEntry.sources = profA.sources.slice(0, 2).concat(profB.sources.slice(0, 2));
+          finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, finalEntry.title, new Array(), false);
+          thread.lastTopic = profA.title + " vs " + profB.title;
+          thread.lastComparisonVerdict = finalEntry.verdict;
+        }
+      }
+      // 6. Optional BYOK OpenAI-Compatible API
+      else if (aiState.byokKey && aiState.byokKey.trim()) {
+        var apiReply = await callOpenAiCompatibleApi(aiState.byokKey.trim(), resolvedQuery, thread.lastContextText);
+        var apiLines = apiReply.split(/\n+/).filter(Boolean);
+        finalEntry.title = extractCoreSubject(resolvedQuery);
+        finalEntry.lead = apiLines.at(0) || apiReply;
+        finalEntry.bullets = apiLines.slice(1, 6);
+        finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, finalEntry.title, new Array(), false);
+      }
+      // 7. Optional In-Browser WebGPU Local Neural Model
+      else if (aiState.webGpuOn) {
+        var gpuReply = await tryWebGpuLocalCompletion(resolvedQuery);
+        if (gpuReply) {
+          finalEntry.title = extractCoreSubject(resolvedQuery);
+          finalEntry.lead = gpuReply;
+          finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, finalEntry.title, new Array(), false);
+        }
+      }
+
+      // 8. Grounded Domain-Aware Knowledge Synthesis (Default & Fallback)
+      if (!finalEntry.lead && !finalEntry.comparison && !finalEntry.codeBlock) {
+        if (aiState.webSearchOn === false) {
+          finalEntry.title = extractCoreSubject(resolvedQuery);
+          finalEntry.lead = "180 Search grounding is currently toggled off in the bottom bar. Enable **Search** or enter a math/plot expression.";
+        } else {
+          if (aiState.betaMultiStep !== false) {
+            finalEntry.reasoningSteps = new Array(
+              "Extracted core subject: " + extractCoreSubject(resolvedQuery),
+              "Queried domain & 180 Search knowledge index",
+              "Deduplicated sentences and synthesized key takeaways"
+            );
+          }
+
+          var topicProfile = await fetchRichTopicProfile(resolvedQuery);
+          finalEntry.title = topicProfile.title;
+          finalEntry.sources = topicProfile.sources;
+
+          if (topicProfile.sentences.length) {
+            finalEntry.lead = topicProfile.sentences.at(0);
+            finalEntry.bullets = getDistinctBulletPoints(topicProfile.sentences, 1, 4);
+            if (topicProfile.description && !topicProfile.pokemon) {
+              finalEntry.bullets.unshift("**Category:** " + topicProfile.description);
+            }
+            thread.lastTopic = topicProfile.title;
+            thread.lastContextText = topicProfile.fullText;
+            thread.lastSections = topicProfile.sections;
+            finalEntry.followUps = buildSmartFollowUpChips(resolvedQuery, topicProfile.title, topicProfile.sections, Boolean(topicProfile.pokemon));
+          } else {
+            finalEntry.lead = "No direct encyclopedia article matched **" + resolvedQuery + "**. Try rephrasing or plotting a function like `plot x^2 - 4`.";
+          }
+        }
+      }
+    }
+  } catch (err) {
+    finalEntry.title = "Execution Notice";
+    finalEntry.lead = "Could not complete request: " + (err && err.message ? err.message : "Network error");
+  }
+
+  var loadIdx = thread.entries.indexOf(loadingEntry);
+  if (loadIdx !== -1) thread.entries[loadIdx] = finalEntry;
+  else thread.entries.push(finalEntry);
+
   saveAiState();
   renderSidebar();
   renderFeed();
 }
 
-/* =========================================================
-   5. RELEASE NOTES (v1.04 — DEC 30, 2026) & EVENT LISTENERS
-   ========================================================= */
-var majorReleases = new Array(
+var CODENAME_RELEASES = new Array(
   {
-    ver: "v1.04 (December 30, 2026)",
-    desc: "Added live Engine Status Pill (Local Mode / WebGPU Local AI / API Connected), optional in-browser WebGPU local LLM toggle, collapsible Thinking / Sub-tasks reasoning accordion, automatic Chart.js bar charts & table previews for uploaded CSVs, full JSON backup Import/Export, sessionStorage API key safeguards with Clear Key, custom Favorite prompt shortcuts with hover tooltips, Read Aloud (speechSynthesis) playback, and rounded typography."
+    name: "Project Helix",
+    status: "Current · Dec 30, 2026",
+    notes: "Raycast frosted glass shell, browser-style retractable sidebar (⌘\\), domain-aware PokéAPI + comparison verdict engine, / slash menu, and 2D Chart.js curve plotter."
   },
   {
-    ver: "v1.03 (December 24, 2026)",
-    desc: "Critical math parser fix preserving trailing factorials (5! = 120, 0! = 1, BigInt up to 1000!) plus symbolic & discrete math solvers (nPr/nCr, polynomial derivatives & definite integrals, primality, GCD/LCM, statistics, unit/base conversions) and live 1-second location clock."
+    name: "Project Atlas",
+    status: "Shipped",
+    notes: "WebGPU local neural toggle, engine status indicator, CSV auto-charting, JSON import/export, and Read Aloud synthesis."
   },
   {
-    ver: "v1.02 (2026)",
-    desc: "Introduced multi-step query decomposition, multi-turn pronoun coreference resolution, client-side JavaScript REPL execution, and sandboxed HTML/CSS preview."
+    name: "Project Vector",
+    status: "Shipped",
+    notes: "Exact factorial engine (up to 1000!), symbolic derivatives, definite integrals, discrete math, and live location clock."
   },
   {
-    ver: "v1.0 • Initial 180 AI Release (2026)",
-    desc: "Debut release of 180 AI by 180 Digital, Co. with 180 Search web grounding, Markdown (.md) export, local file inspection, and opt-in browser localStorage persistence."
+    name: "Project Core",
+    status: "Shipped",
+    notes: "Zero-tracking localStorage thread engine, 180 Search grounding, and inline HTML/JS sandbox."
+  },
+  {
+    name: "Project Prism · Forge · Aegis · Pulse",
+    status: "Upcoming · Jan–Feb 2027",
+    notes: "Multi-file drag-and-drop, editable code sandbox, encrypted .180 vaults, and real-time multi-model streaming."
+  },
+  {
+    name: "Project Horizon (Birthday Flagship)",
+    status: "Target · March 1, 2027",
+    notes: "Split-pane 180 Canvas live artifact workbench and cross-thread IndexedDB memory vault."
   }
 );
 
-var relList = document.getElementById("releasesList");
-if (relList) {
-  majorReleases.forEach(function(r) {
-    var div = document.createElement("div");
-    div.className = "turn-verdict";
-    div.innerHTML = '<strong>' + escapeHtml(r.ver) + '</strong><div style="margin-top:4px;color:var(--text-secondary);">' + escapeHtml(r.desc) + '</div>';
-    relList.appendChild(div);
-  });
+function renderReleasesModal() {
+  var listEl = document.getElementById("releasesList");
+  if (!listEl) return;
+  listEl.innerHTML = CODENAME_RELEASES.map(function(rel) {
+    return '<div style="padding:10px 12px;border-radius:9px;background:var(--glass-surface);border:1px solid var(--border-hairline);">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
+        '<strong style="font-size:13px;color:var(--text-primary);">' + escapeHtml(rel.name) + '</strong>' +
+        '<span style="font-size:11px;color:var(--raycast-coral);font-weight:600;">' + escapeHtml(rel.status) + '</span>' +
+      '</div>' +
+      '<div style="font-size:12px;line-height:1.45;color:var(--text-secondary);">' + escapeHtml(rel.notes) + '</div>' +
+    '</div>';
+  }).join("");
 }
 
-var promptInp = document.getElementById("promptInput");
-if (promptInp) {
-  promptInp.addEventListener("input", function() {
+/* =========================================================
+   6. SLASH COMMAND MENU, QUICK JUMP & EVENT LISTENERS
+   ========================================================= */
+var promptInputEl = document.getElementById("promptInput");
+var slashMenuEl = document.getElementById("slashMenu");
+
+function updateSlashMenuVisibility() {
+  if (!promptInputEl || !slashMenuEl) return;
+  var val = promptInputEl.value;
+  if (val.startsWith("/") && val.indexOf(" ") === -1 && val.length <= 14) {
+    var filter = val.slice(1).toLowerCase();
+    var anyMatch = false;
+    slashMenuEl.querySelectorAll(".slash-row").forEach(function(row) {
+      var cmd = row.querySelector("strong").textContent.toLowerCase();
+      var show = cmd.indexOf(filter) !== -1;
+      row.hidden = !show;
+      if (show) anyMatch = true;
+    });
+    slashMenuEl.hidden = !anyMatch;
+  } else {
+    slashMenuEl.hidden = true;
+  }
+}
+
+if (promptInputEl) {
+  promptInputEl.addEventListener("input", function() {
     this.style.height = "auto";
-    this.style.height = Math.min(this.scrollHeight, 120) + "px";
+    this.style.height = Math.min(this.scrollHeight, 84) + "px";
+    updateSlashMenuVisibility();
   });
-  promptInp.addEventListener("keydown", function(e) {
+
+  promptInputEl.addEventListener("keydown", function(e) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      var val = promptInp.value;
-      promptInp.value = "";
-      promptInp.style.height = "auto";
-      executePrompt(val);
+      if (slashMenuEl && !slashMenuEl.hidden) {
+        var firstVisible = slashMenuEl.querySelector(".slash-row:not([hidden])");
+        if (firstVisible) {
+          promptInputEl.value = firstVisible.getAttribute("data-insert");
+          slashMenuEl.hidden = true;
+          promptInputEl.focus();
+          return;
+        }
+      }
+      document.getElementById("composerForm").requestSubmit();
     }
   });
 }
 
-document.getElementById("composerForm").onsubmit = function(e) {
-  e.preventDefault();
-  var val = promptInp.value;
-  promptInp.value = "";
-  promptInp.style.height = "auto";
-  executePrompt(val);
-};
+if (slashMenuEl) {
+  slashMenuEl.querySelectorAll(".slash-row").forEach(function(row) {
+    row.onclick = function() {
+      var ins = row.getAttribute("data-insert");
+      if (promptInputEl) {
+        promptInputEl.value = ins;
+        slashMenuEl.hidden = true;
+        promptInputEl.focus();
+        if (!ins.endsWith(" ")) {
+          document.getElementById("composerForm").requestSubmit();
+        }
+      }
+    };
+  });
+}
 
-var hiddenFileInp = document.getElementById("hiddenFileInput");
-document.querySelectorAll(".workflow-row").forEach(function(row) {
-  row.onclick = function() {
-    if (row.id === "workflowAttachTrigger") {
-      if (hiddenFileInp) hiddenFileInp.click();
-      return;
-    }
-    var q = row.getAttribute("data-q");
-    if (q) executePrompt(q);
+var composerFormEl = document.getElementById("composerForm");
+if (composerFormEl) {
+  composerFormEl.onsubmit = function(e) {
+    e.preventDefault();
+    if (!promptInputEl) return;
+    var val = promptInputEl.value;
+    promptInputEl.value = "";
+    promptInputEl.style.height = "auto";
+    if (slashMenuEl) slashMenuEl.hidden = true;
+    executePrompt(val);
   };
+}
+
+document.querySelectorAll(".workflow-row[data-q]").forEach(function(btn) {
+  btn.onclick = function() { executePrompt(btn.getAttribute("data-q")); };
 });
 
-document.getElementById("attachBtn").onclick = function() { hiddenFileInp.click(); };
+var mobileMenuBtn = document.getElementById("mobileMenuBtn");
+if (mobileMenuBtn) mobileMenuBtn.onclick = toggleSidebar;
 
-hiddenFileInp.onchange = function(e) {
-  var file = e.target.files && e.target.files.at(0);
-  if (!file) return;
-  var isImg = file.type && file.type.indexOf("image/") === 0;
-  var reader = new FileReader();
-  reader.onload = function(ev) {
-    aiState.pendingAttachment = {
-      name: file.name,
-      sizeLabel: Math.max(1, Math.round(file.size / 1024)) + " KB",
-      isImage: isImg,
-      dataUrl: isImg ? ev.target.result : "",
-      textContent: isImg ? "" : String(ev.target.result || "")
+var sidebarBackdrop = document.getElementById("sidebarBackdrop");
+if (sidebarBackdrop) sidebarBackdrop.onclick = closeMobileRail;
+
+var newThreadBtn = document.getElementById("newThreadBtn");
+if (newThreadBtn) newThreadBtn.onclick = function() { createNewThread(); closeMobileRail(); };
+
+var brandHomeLink = document.getElementById("brandHomeLink");
+if (brandHomeLink) {
+  brandHomeLink.onclick = function(e) {
+    e.preventDefault();
+    createNewThread();
+  };
+}
+
+var clearAllThreadsBtn = document.getElementById("clearAllThreadsBtn");
+if (clearAllThreadsBtn) {
+  clearAllThreadsBtn.onclick = function() {
+    aiState.threads = new Array();
+    createNewThread();
+  };
+}
+
+/* File Attach & CSV Upload */
+var hiddenFileInp = document.getElementById("hiddenFileInput");
+var attachBtn = document.getElementById("attachBtn");
+var workflowAttachBtn = document.getElementById("workflowAttachTrigger");
+if (attachBtn && hiddenFileInp) attachBtn.onclick = function() { hiddenFileInp.click(); };
+if (workflowAttachBtn && hiddenFileInp) workflowAttachBtn.onclick = function() { hiddenFileInp.click(); };
+
+if (hiddenFileInp) {
+  hiddenFileInp.onchange = function(e) {
+    var file = e.target.files && e.target.files.at(0);
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      aiState.pendingAttachment = { name: file.name, text: String(ev.target.result || "") };
+      renderAttachmentBar();
+      if (promptInputEl) promptInputEl.focus();
     };
-    renderAttachmentBar();
+    reader.readAsText(file);
+    hiddenFileInp.value = "";
   };
-  if (isImg) reader.readAsDataURL(file);
-  else reader.readAsText(file);
-  hiddenFileInp.value = "";
-};
+}
 
-document.getElementById("newThreadBtn").onclick = function() { createNewThread(); closeMobileRail(); };
-document.getElementById("brandHomeLink").onclick = function(e) { e.preventDefault(); createNewThread(); };
-
-document.getElementById("clearAllThreadsBtn").onclick = function() {
-  aiState.threads = new Array();
-  aiState.activeThreadId = null;
-  saveAiState();
-  createNewThread();
-};
-
-document.getElementById("exportThreadBtn").onclick = function() {
-  var thr = getActiveThread();
-  var blob = new Blob([buildThreadMarkdown(thr)], { type: "text/markdown;charset=utf-8" });
-  var link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = (thr.title || "180-ai").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".md";
-  link.click();
-};
-
-/* Full JSON Backup Export & Import */
-document.getElementById("exportJsonBtn").onclick = function() {
-  var backupPayload = {
-    version: "1.04",
-    exportedAt: new Date().toISOString(),
-    threads: aiState.threads,
-    pinned: aiState.pinned,
-    customShortcuts: aiState.customShortcuts
+/* Voice Dictation */
+var voiceBtn = document.getElementById("voiceBtn");
+var voiceLbl = document.getElementById("voiceBtnLabel");
+var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (voiceBtn) {
+  voiceBtn.onclick = function() {
+    if (!SpeechRec) return;
+    var rec = new SpeechRec();
+    rec.lang = "en-US";
+    if (voiceLbl) voiceLbl.textContent = "Listening...";
+    rec.onresult = function(ev) {
+      var transcript = ev.results.at(0).at(0).transcript;
+      if (promptInputEl) promptInputEl.value = transcript;
+      if (voiceLbl) voiceLbl.textContent = "Voice";
+      executePrompt(transcript);
+    };
+    rec.onerror = function() { if (voiceLbl) voiceLbl.textContent = "Voice"; };
+    rec.onend = function() { if (voiceLbl) voiceLbl.textContent = "Voice"; };
+    rec.start();
   };
-  var blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: "application/json;charset=utf-8" });
-  var link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "180-ai-backup-" + new Date().toISOString().slice(0, 10) + ".json";
-  link.click();
-};
+}
 
-var importJsonInp = document.getElementById("importJsonInput");
-document.getElementById("importJsonBtn").onclick = function() { if (importJsonInp) importJsonInp.click(); };
-if (importJsonInp) {
-  importJsonInp.onchange = function(e) {
+/* Footer Toggles */
+var webSearchCheck = document.getElementById("webSearchCheck");
+if (webSearchCheck) {
+  webSearchCheck.onchange = function() {
+    aiState.webSearchOn = this.checked;
+    saveAiState();
+  };
+}
+
+var webGpuCheck = document.getElementById("webGpuCheck");
+if (webGpuCheck) {
+  webGpuCheck.onchange = function() {
+    aiState.webGpuOn = this.checked;
+    updateEngineStatusPill();
+  };
+}
+
+/* JSON Import / Export & Markdown Export */
+var exportThreadBtn = document.getElementById("exportThreadBtn");
+if (exportThreadBtn) {
+  exportThreadBtn.onclick = function() {
+    var thr = getActiveThread();
+    var md = "# " + thr.title + " (" + CURRENT_CODENAME + ")\n\n" + thr.entries.map(function(en) {
+      return "### " + en.query + "\n**" + en.title + "**\n\n" + (en.lead || en.verdict || "") + "\n" + (en.bullets || new Array()).map(function(b) { return "- " + b; }).join("\n");
+    }).join("\n\n---\n\n");
+    var blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "180-ai-" + thr.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".md";
+    a.click();
+  };
+}
+
+var exportJsonBtn = document.getElementById("exportJsonBtn");
+if (exportJsonBtn) {
+  exportJsonBtn.onclick = function() {
+    var blob = new Blob([JSON.stringify({
+      codename: CURRENT_CODENAME,
+      exportedAt: new Date().toISOString(),
+      threads: aiState.threads,
+      pinned: aiState.pinned,
+      customShortcuts: aiState.customShortcuts
+    }, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "180-ai-helix-backup.json";
+    a.click();
+  };
+}
+
+var importJsonBtn = document.getElementById("importJsonBtn");
+var importJsonInput = document.getElementById("importJsonInput");
+if (importJsonBtn && importJsonInput) importJsonBtn.onclick = function() { importJsonInput.click(); };
+if (importJsonInput) {
+  importJsonInput.onchange = function(e) {
     var file = e.target.files && e.target.files.at(0);
     if (!file) return;
     var reader = new FileReader();
@@ -1692,36 +2017,70 @@ if (importJsonInp) {
         if (Array.isArray(data.pinned)) aiState.pinned = data.pinned;
         if (Array.isArray(data.customShortcuts)) aiState.customShortcuts = data.customShortcuts;
         saveAiState();
-        renderCustomShortcuts();
         renderSidebar();
         renderFeed();
+        renderCustomShortcuts();
       } catch (err) {}
     };
     reader.readAsText(file);
-    importJsonInp.value = "";
+    importJsonInput.value = "";
   };
 }
 
-var mobileMenuBtn = document.getElementById("mobileMenuBtn");
-var workspaceRail = document.getElementById("workspaceRail");
-var sidebarBackdrop = document.getElementById("sidebarBackdrop");
-if (mobileMenuBtn) {
-  mobileMenuBtn.onclick = function() {
-    workspaceRail.classList.add("open");
-    sidebarBackdrop.classList.add("open");
-  };
+/* Modals Wiring */
+function bindModal(openId, modalId, closeId, onOpen) {
+  var openBtn = document.getElementById(openId);
+  var modal = document.getElementById(modalId);
+  var closeBtn = document.getElementById(closeId);
+  if (openBtn && modal) {
+    openBtn.onclick = function() {
+      if (onOpen) onOpen();
+      modal.classList.add("open");
+    };
+  }
+  if (closeBtn && modal) closeBtn.onclick = function() { modal.classList.remove("open"); };
+  if (modal) {
+    modal.onclick = function(e) { if (e.target === modal) modal.classList.remove("open"); };
+  }
 }
-if (sidebarBackdrop) sidebarBackdrop.onclick = closeMobileRail;
 
-document.getElementById("webSearchCheck").onchange = function() { aiState.webSearchOn = Boolean(this.checked); saveAiState(); };
-document.getElementById("webGpuCheck").onchange = function() { aiState.webGpuOn = Boolean(this.checked); updateEngineStatusPill(); };
-document.getElementById("betaMultiStepCheck").onchange = function() { aiState.betaMultiStep = Boolean(this.checked); saveAiState(); };
-document.getElementById("betaChipsCheck").onchange = function() { aiState.betaChips = Boolean(this.checked); saveAiState(); };
+bindModal("settingsBtn", "settingsModal", "closeSettingsBtn");
+bindModal("addShortcutBtn", "shortcutModal", "closeShortcutBtn");
+bindModal("releasesBtn", "releasesModal", "closeReleasesBtn", renderReleasesModal);
+bindModal("profileBtn", "profileModal", "closeProfileBtn", openProfileModal);
 
-var settingsModal = document.getElementById("settingsModal");
-document.getElementById("settingsBtn").onclick = function() { closeMobileRail(); settingsModal.classList.add("open"); };
-document.getElementById("closeSettingsBtn").onclick = function() { settingsModal.classList.remove("open"); };
+/* Quick Jump Modal (⌘K) */
+var jumpModal = document.getElementById("jumpModal");
+var jumpInput = document.getElementById("jumpInput");
+var jumpResults = document.getElementById("jumpResults");
 
+function renderJumpResults(filterText) {
+  if (!jumpResults) return;
+  var f = (filterText || "").toLowerCase();
+  jumpResults.innerHTML = "";
+  aiState.threads.forEach(function(thr) {
+    if (f && thr.title.toLowerCase().indexOf(f) === -1) return;
+    var item = document.createElement("div");
+    item.className = "rail-item";
+    item.innerHTML = '<span class="rail-item-title">' + escapeHtml(thr.title) + '</span><kbd>Thread</kbd>';
+    item.onclick = function() {
+      aiState.activeThreadId = thr.id;
+      saveAiState();
+      renderSidebar();
+      renderFeed();
+      jumpModal.classList.remove("open");
+    };
+    jumpResults.appendChild(item);
+  });
+}
+
+bindModal("quickJumpBtn", "jumpModal", "closeJumpBtn", function() {
+  if (jumpInput) { jumpInput.value = ""; setTimeout(function() { jumpInput.focus(); }, 40); }
+  renderJumpResults("");
+});
+if (jumpInput) jumpInput.oninput = function() { renderJumpResults(this.value); };
+
+/* Settings Controls */
 document.querySelectorAll("#themeSelector button").forEach(function(btn) {
   btn.onclick = function() {
     aiState.theme = btn.getAttribute("data-theme");
@@ -1738,153 +2097,131 @@ document.querySelectorAll("#cursorSelector button").forEach(function(btn) {
   };
 });
 
-document.getElementById("toneInput").oninput = function() { aiState.toneInstruction = this.value; saveAiState(); };
-document.getElementById("byokInput").oninput = function() { aiState.byokKey = this.value; saveAiState(); };
-document.getElementById("clearKeyBtn").onclick = function() {
-  aiState.byokKey = "";
-  var byokInp = document.getElementById("byokInput");
-  if (byokInp) byokInp.value = "";
-  saveAiState();
-};
+var toneInp = document.getElementById("toneInput");
+if (toneInp) toneInp.oninput = function() { aiState.toneInstruction = this.value; saveAiState(); };
 
-/* Custom Favorite Prompt Shortcut Modal */
-var shortcutModal = document.getElementById("shortcutModal");
-document.getElementById("addShortcutBtn").onclick = function() { if (shortcutModal) shortcutModal.classList.add("open"); };
-document.getElementById("closeShortcutBtn").onclick = function() { if (shortcutModal) shortcutModal.classList.remove("open"); };
-document.getElementById("shortcutForm").onsubmit = function(e) {
-  e.preventDefault();
-  var badge = document.getElementById("shortcutBadgeInput").value.trim() || "★";
-  var name = document.getElementById("shortcutNameInput").value.trim();
-  var prompt = document.getElementById("shortcutPromptInput").value.trim();
-  if (!name || !prompt) return;
-  aiState.customShortcuts.push({ badge: badge, name: name, prompt: prompt });
-  saveAiState();
-  renderCustomShortcuts();
-  this.reset();
-  shortcutModal.classList.remove("open");
-};
+var byokInp = document.getElementById("byokInput");
+if (byokInp) byokInp.oninput = function() { aiState.byokKey = this.value; saveAiState(); };
 
-var releasesModal = document.getElementById("releasesModal");
-document.getElementById("releasesBtn").onclick = function() { closeMobileRail(); releasesModal.classList.add("open"); };
-document.getElementById("closeReleasesBtn").onclick = function() { releasesModal.classList.remove("open"); };
-
-var jumpModal = document.getElementById("jumpModal");
-var jumpInput = document.getElementById("jumpInput");
-var jumpResults = document.getElementById("jumpResults");
-
-function renderJumpList(filterText) {
-  if (!jumpResults) return;
-  jumpResults.innerHTML = "";
-  var q = (filterText || "").toLowerCase().trim();
-  aiState.threads.forEach(function(t) {
-    if (!q || t.title.toLowerCase().indexOf(q) !== -1) {
-      var row = document.createElement("div");
-      row.className = "rail-item";
-      row.innerHTML = '<span class="rail-item-title">Thread: ' + escapeHtml(t.title) + '</span>';
-      row.onclick = function() {
-        aiState.activeThreadId = t.id;
-        saveAiState();
-        renderSidebar();
-        renderFeed();
-        jumpModal.classList.remove("open");
-      };
-      jumpResults.appendChild(row);
-    }
-  });
-  aiState.pinned.forEach(function(p) {
-    if (!q || p.title.toLowerCase().indexOf(q) !== -1) {
-      var row = document.createElement("div");
-      row.className = "rail-item";
-      row.innerHTML = '<span class="rail-item-title">Pinned: ' + escapeHtml(p.title) + '</span>';
-      row.onclick = function() {
-        jumpModal.classList.remove("open");
-        executePrompt(p.query);
-      };
-      jumpResults.appendChild(row);
-    }
-  });
-  (aiState.customShortcuts || new Array()).forEach(function(sc) {
-    if (!q || sc.name.toLowerCase().indexOf(q) !== -1 || sc.prompt.toLowerCase().indexOf(q) !== -1) {
-      var row = document.createElement("div");
-      row.className = "rail-item";
-      row.innerHTML = '<span class="rail-item-title">Shortcut: ' + escapeHtml(sc.name) + ' (' + escapeHtml(sc.prompt) + ')</span>';
-      row.onclick = function() {
-        jumpModal.classList.remove("open");
-        executePrompt(sc.prompt);
-      };
-      jumpResults.appendChild(row);
-    }
-  });
+var clearKeyBtn = document.getElementById("clearKeyBtn");
+if (clearKeyBtn) {
+  clearKeyBtn.onclick = function() {
+    aiState.byokKey = "";
+    if (byokInp) byokInp.value = "";
+    saveAiState();
+  };
 }
 
-function openJumpModal() {
-  closeMobileRail();
-  jumpModal.classList.add("open");
-  if (jumpInput) { jumpInput.value = ""; jumpInput.focus(); }
-  renderJumpList("");
-}
-document.getElementById("quickJumpBtn").onclick = openJumpModal;
-document.getElementById("closeJumpBtn").onclick = function() { jumpModal.classList.remove("open"); };
-if (jumpInput) jumpInput.oninput = function() { renderJumpList(this.value); };
+var betaMultiCheck = document.getElementById("betaMultiStepCheck");
+if (betaMultiCheck) betaMultiCheck.onchange = function() { aiState.betaMultiStep = this.checked; saveAiState(); };
 
+var betaChipsCheck = document.getElementById("betaChipsCheck");
+if (betaChipsCheck) betaChipsCheck.onchange = function() { aiState.betaChips = this.checked; saveAiState(); renderFeed(); };
+
+/* Shortcut Form */
+var shortcutForm = document.getElementById("shortcutForm");
+if (shortcutForm) {
+  shortcutForm.onsubmit = function(e) {
+    e.preventDefault();
+    var badge = document.getElementById("shortcutBadgeInput").value.trim() || "★";
+    var name = document.getElementById("shortcutNameInput").value.trim();
+    var prompt = document.getElementById("shortcutPromptInput").value.trim();
+    if (!name || !prompt) return;
+    aiState.customShortcuts.push({ badge: badge, name: name, prompt: prompt });
+    saveAiState();
+    renderCustomShortcuts();
+    shortcutForm.reset();
+    document.getElementById("shortcutModal").classList.remove("open");
+  };
+}
+
+/* Profile Form */
+var profileForm = document.getElementById("profileForm");
+if (profileForm) {
+  profileForm.onsubmit = function(e) {
+    e.preventDefault();
+    var name = document.getElementById("profileNameInput").value.trim();
+    if (!name) return;
+    aiState.user = { name: name };
+    saveAiState();
+    syncProfileUI();
+    document.getElementById("profileModal").classList.remove("open");
+  };
+}
+
+var resetStorageBtn = document.getElementById("resetStorageBtn");
+if (resetStorageBtn) {
+  resetStorageBtn.onclick = function() {
+    aiState.user = null;
+    saveAiState();
+    syncProfileUI();
+    document.getElementById("profileModal").classList.remove("open");
+  };
+}
+
+/* Global Keyboard Shortcuts (⌘K Quick Jump, ⌘\ Retract Sidebar, Esc Close Modals) */
 document.addEventListener("keydown", function(e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    openJumpModal();
+    if (jumpModal) {
+      jumpModal.classList.toggle("open");
+      if (jumpModal.classList.contains("open") && jumpInput) {
+        jumpInput.value = "";
+        renderJumpResults("");
+        jumpInput.focus();
+      }
+    }
+  } else if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+    e.preventDefault();
+    toggleSidebar();
   } else if (e.key === "Escape") {
-    document.querySelectorAll(".modal-backdrop.open").forEach(function(m) {
-      m.classList.remove("open");
-    });
+    document.querySelectorAll(".modal-backdrop.open").forEach(function(m) { m.classList.remove("open"); });
+    if (slashMenuEl) slashMenuEl.hidden = true;
     closeMobileRail();
   }
 });
 
-var profileModal = document.getElementById("profileModal");
-document.getElementById("profileBtn").onclick = function() { closeMobileRail(); openProfileModal(); };
-document.getElementById("closeProfileBtn").onclick = function() { profileModal.classList.remove("open"); };
+window.addEventListener("resize", applySidebarState);
 
-document.getElementById("profileForm").onsubmit = function(e) {
-  e.preventDefault();
-  aiState.user = { name: document.getElementById("profileNameInput").value.trim() };
-  saveAiState();
-  syncProfileUI();
-  profileModal.classList.remove("open");
-};
+/* Auto-Generate PNG Bookmark Favicon */
+function ensurePngBookmarkFavicon() {
+  try {
+    var c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    var ctx = c.getContext("2d");
+    if (!ctx) return;
 
-document.getElementById("resetStorageBtn").onclick = function() {
-  aiState.user = null;
-  aiState.threads = new Array();
-  aiState.pinned = new Array();
-  aiState.customShortcuts = new Array();
-  aiState.activeThreadId = null;
-  saveAiState();
-  renderCustomShortcuts();
-  syncProfileUI();
-  createNewThread();
-  profileModal.classList.remove("open");
-};
+    ctx.fillStyle = "#ff6363";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(0, 0, 64, 64, 16);
+    else ctx.rect(0, 0, 64, 64);
+    ctx.fill();
 
-var voiceBtn = document.getElementById("voiceBtn");
-var voiceBtnLabel = document.getElementById("voiceBtnLabel");
-var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SpeechRec && voiceBtn) {
-  var rec = new SpeechRec();
-  rec.lang = "en-US";
-  voiceBtn.onclick = function() {
-    voiceBtn.classList.add("is-listening");
-    if (voiceBtnLabel) voiceBtnLabel.textContent = "Listening...";
-    rec.start();
-  };
-  rec.onresult = function(e) { executePrompt(e.results.at(0).at(0).transcript); };
-  rec.onend = function() {
-    voiceBtn.classList.remove("is-listening");
-    if (voiceBtnLabel) voiceBtnLabel.textContent = "Voice";
-  };
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(32, 42, 19, Math.PI, 0, false);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(32, 42, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    var pngUrl = c.toDataURL("image/png");
+    var pngLink = document.getElementById("dynamicFaviconPng");
+    var touchLink = document.getElementById("dynamicTouchIcon");
+    if (pngLink) pngLink.href = pngUrl;
+    if (touchLink) touchLink.href = pngUrl;
+  } catch (e) {}
 }
+ensurePngBookmarkFavicon();
 
+/* Boot */
 applyAppearance();
 renderCustomShortcuts();
-getActiveThread();
 renderSidebar();
 renderFeed();
-resolveUserLocationLabel();
+resolveUserLocation();
