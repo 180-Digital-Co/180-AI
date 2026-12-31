@@ -1,21 +1,32 @@
 {
+  "id": "./",
   "name": "180 AI — 180 Digital, Co.",
   "short_name": "180 AI",
-  "description": "180 AI v1.03 — Symbolic math, multi-source search grounding, side-by-side comparisons, and local code/CSV sandbox.",
+  "description": "180 AI v1.04 — Symbolic math, WebGPU local LLM, multi-source search grounding, interactive CSV charting, and live code sandbox.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f8f8fa",
   "theme_color": "#007aff",
   "icons": [
     {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23007aff'/%3E%3Cpath d='M13 42a19 19 0 0 1 38 0' fill='none' stroke='%23ffffff' stroke-width='6.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%23ffffff'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
       "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
       "src": "icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
