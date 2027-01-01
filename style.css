@@ -14,7 +14,7 @@
   --kintsugi-seam: rgba(217, 119, 6, 0.34);
   --kintsugi-seam-bright: #f59e0b;
   --kintsugi-bronze: #92400e;
-  --kintsugi-glow: rgba(245, 158, 11, 0.18);
+  --kintsugi-glow: rgba(245, 158, 11, 0.16);
   --kintsugi-tint: rgba(217, 119, 6, 0.13);
 
   --text-primary: #f4f4f5;
@@ -48,7 +48,7 @@ body.theme-light {
   --kintsugi-seam: rgba(180, 83, 9, 0.32);
   --kintsugi-seam-bright: #d97706;
   --kintsugi-bronze: #78350f;
-  --kintsugi-glow: rgba(217, 119, 6, 0.16);
+  --kintsugi-glow: rgba(217, 119, 6, 0.14);
   --kintsugi-tint: rgba(180, 83, 9, 0.1);
 
   --text-primary: #18181b;
@@ -93,7 +93,6 @@ button {
   color: inherit;
 }
 
-/* Raycast JetBrains Mono Keycaps */
 kbd {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
@@ -106,8 +105,6 @@ kbd {
   color: var(--kintsugi-seam-bright);
 }
 
-.raycast-ambient-bg { display: none; }
-
 .custom-cursor {
   position: fixed;
   pointer-events: none;
@@ -118,7 +115,7 @@ kbd {
 .custom-cursor.ring { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--kintsugi-seam-bright); }
 
 /* =========================================================
-   1. RAYCAST DOCKED SIDEBAR & FIXED SINGLE-LINE THREAD ROWS
+   1. RAYCAST DOCKED SIDEBAR & SINGLE-LINE THREAD ROWS
    ========================================================= */
 .raycast-app-frame {
   display: flex;
@@ -190,8 +187,6 @@ kbd {
   justify-content: center;
   box-shadow: var(--bevel-3d-lacquer);
 }
-.raycast-mark svg { stroke: #fffbeb; }
-.raycast-mark circle { fill: #fffbeb; }
 
 .helix-pill {
   padding: 2px 7px;
@@ -255,13 +250,8 @@ kbd {
   gap: 14px;
 }
 
-.nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+.nav-group { display: flex; flex-direction: column; gap: 4px; }
 
-/* Raycast Precision Section Headers (THREADS & PINNED) */
 .nav-label {
   display: flex;
   align-items: center;
@@ -283,50 +273,46 @@ kbd {
 }
 .text-action:hover { text-decoration: underline; }
 
-.nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+.nav-list { display: flex; flex-direction: column; gap: 2px; }
 
-/* Fixed Single-Line Thread & Pinned Item Row (No Stacked Breakage) */
-.nav-list > div,
-.nav-list > button,
-.thread-item,
-.thread-row {
+.thread-row,
+.pin-row {
   width: 100%;
   min-height: 30px;
   padding: 5px 8px;
   border-radius: 7px;
   border: 1px solid transparent;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: -0.01em;
   color: var(--text-secondary);
   display: flex;
-  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.thread-row:hover,
+.thread-row.active,
+.pin-row:hover {
+  background: var(--surface-card-hover);
+  border-color: var(--kintsugi-seam);
+  color: var(--text-primary);
+}
+.thread-row.active {
+  background: var(--surface-card);
+  box-shadow: inset 2px 0 0 var(--kintsugi-seam-bright);
 }
 
-.nav-list > div > button:first-child,
-.nav-list > div > span:first-child,
-.thread-title {
+.thread-title-btn {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  padding: 0;
+  font-size: 12.5px;
 }
 
-.nav-list > div > button:last-child:not(:first-child),
-.thread-del,
-.delete-thread-btn {
+.thread-del-btn {
   width: 18px;
   height: 18px;
   border-radius: 4px;
@@ -336,38 +322,15 @@ kbd {
   justify-content: center;
   font-size: 13px;
   color: var(--text-muted);
-  opacity: 0.7;
 }
-.nav-list > div > button:last-child:not(:first-child):hover,
-.thread-del:hover,
-.delete-thread-btn:hover {
-  opacity: 1;
-  background: rgba(245, 158, 11, 0.16);
+.thread-del-btn:hover {
+  background: var(--kintsugi-tint);
   color: var(--kintsugi-seam-bright);
-}
-
-.nav-list > div:hover,
-.nav-list > button:hover,
-.thread-item:hover,
-.thread-item.active,
-.thread-row:hover,
-.thread-row.active {
-  background: var(--surface-card-hover);
-  border-color: var(--kintsugi-seam);
-  color: var(--text-primary);
-}
-
-.thread-item.active,
-.thread-row.active {
-  background: var(--surface-card);
-  box-shadow: inset 2px 0 0 var(--kintsugi-seam-bright);
 }
 
 .muted-note {
   padding: 5px 8px;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
-  font-weight: 400;
   color: var(--text-muted);
 }
 
@@ -403,7 +366,7 @@ kbd {
 }
 
 /* =========================================================
-   2. RAYCAST TOP COMMAND BAR WITH MOLTEN GOLD SEAM
+   2. RAYCAST TOP COMMAND BAR
    ========================================================= */
 .raycast-main {
   flex: 1;
@@ -465,6 +428,9 @@ kbd {
   color: var(--kintsugi-seam-bright);
   font-size: 11px;
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .header-kpis {
@@ -503,12 +469,13 @@ kbd {
   color: #fffbeb;
 }
 
-/* Raycast Slash Command Dropdown */
 .slash-dropdown {
   position: absolute;
   top: 52px;
   left: 16px;
-  width: min(430px, calc(100vw - 32px));
+  width: min(440px, calc(100vw - 32px));
+  max-height: 340px;
+  overflow-y: auto;
   padding: 5px;
   border-radius: 10px;
   background: var(--surface-modal);
@@ -534,12 +501,13 @@ kbd {
 .row-hint { color: var(--text-muted); font-size: 12px; }
 
 /* =========================================================
-   3. WORKSPACE BODY: KINTSUGI STONE/PORCELAIN 3D EMBLEM & TILES
+   3. WORKSPACE BODY, CLEAN 6-TILE FAVORITES & FLAGSHIP 180 CORNER BADGE
    ========================================================= */
 .window-body {
+  position: relative;
   flex: 1;
   overflow-y: auto;
-  padding: 24px 20px;
+  padding: 24px 20px 56px;
   display: flex;
   flex-direction: column;
 }
@@ -568,12 +536,10 @@ body:not(.is-empty) .start-stage { display: none; }
   gap: 7px;
   font-size: 11.5px;
   font-weight: 500;
-  letter-spacing: 0.02em;
   color: var(--text-muted);
   margin-bottom: 10px;
 }
 
-/* Sculpted Stone / Porcelain Emblem with Kintsugi Molten Gold Rim */
 .start-title {
   position: relative;
   margin: 0 0 28px;
@@ -614,7 +580,6 @@ body:not(.is-empty) .start-stage { display: none; }
   color: var(--text-muted);
 }
 
-/* Tactile 3D Stone & Porcelain Key-Tiles */
 .favorites-grid {
   width: 100%;
   display: grid;
@@ -639,10 +604,7 @@ body:not(.is-empty) .start-stage { display: none; }
   background: var(--surface-card-hover);
   border-color: var(--kintsugi-seam-bright);
 }
-.fav-tile:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-}
+.fav-tile:active { transform: translateY(1px); }
 
 .fav-box {
   width: 32px;
@@ -671,26 +633,226 @@ body:not(.is-empty) .start-stage { display: none; }
 }
 .fav-tile:hover .fav-label { color: var(--text-primary); }
 
-/* Conversation Feed Cards */
-.feed-column {
-  width: 100%;
-  max-width: 740px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.msg-card, .message-card, .response-card {
-  padding: 14px 16px;
-  border-radius: 10px;
+/* Corner Flagship 180 Promo Pill */
+.flagship-corner-pill {
+  position: fixed;
+  right: 16px;
+  bottom: 44px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
   background: var(--surface-card);
   border: 1px solid var(--kintsugi-seam);
-  line-height: 1.6;
+  border-top-color: var(--kintsugi-seam-bright);
+  box-shadow: var(--bevel-3d-stone);
+  text-decoration: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.flagship-corner-pill:hover {
+  transform: translateY(-2px);
+  border-color: var(--kintsugi-seam-bright);
+  color: var(--text-primary);
+}
+.flagship-corner-pill strong {
+  color: var(--kintsugi-seam-bright);
+  font-weight: 700;
 }
 
 /* =========================================================
-   4. RAYCAST PERSISTENT FOOTER & COMMAND MODALS
+   4. OUTLINED RESPONSE CARDS, TABLES, PLOTS, SANDBOXES & QUIZZES
+   ========================================================= */
+.feed-column {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.user-turn-card {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--kintsugi-tint);
+  border: 1px solid var(--kintsugi-seam);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.ai-turn-card {
+  width: 100%;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--kintsugi-seam);
+  border-top-color: var(--kintsugi-seam-bright);
+  box-shadow: var(--bevel-3d-stone);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 1.6;
+}
+
+.ai-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  color: var(--kintsugi-seam-bright);
+}
+
+.ai-card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.thinking-details {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--surface-input);
+  border: 1px solid var(--kintsugi-seam);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.thinking-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--kintsugi-seam-bright);
+}
+
+.helix-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--kintsugi-seam);
+  font-size: 12.5px;
+}
+.helix-table th {
+  padding: 9px 12px;
+  background: var(--surface-input);
+  border-bottom: 1px solid var(--kintsugi-seam);
+  text-align: left;
+  font-weight: 700;
+  color: var(--kintsugi-seam-bright);
+}
+.helix-table td {
+  padding: 9px 12px;
+  border-top: 1px solid rgba(217, 119, 6, 0.14);
+  vertical-align: top;
+  color: var(--text-secondary);
+}
+.helix-table td:first-child {
+  font-weight: 600;
+  color: var(--text-primary);
+  width: 125px;
+}
+
+.source-pills-row,
+.chips-row,
+.actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--surface-input);
+  border: 1px solid var(--kintsugi-seam);
+  color: var(--kintsugi-seam-bright);
+  text-decoration: none;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.source-pill:hover {
+  background: var(--surface-card-hover);
+  border-color: var(--kintsugi-seam-bright);
+}
+
+.action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--surface-input);
+  border: 1px solid var(--kintsugi-seam);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.action-chip:hover {
+  background: var(--surface-card-hover);
+  border-color: var(--kintsugi-seam-bright);
+  color: var(--kintsugi-seam-bright);
+}
+
+.plot-canvas-wrap {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-input);
+  border: 1px solid var(--kintsugi-seam);
+}
+.plot-canvas-wrap canvas {
+  width: 100%;
+  height: 250px;
+  display: block;
+}
+
+.sandbox-frame {
+  width: 100%;
+  height: 220px;
+  border-radius: 9px;
+  border: 1px solid var(--kintsugi-seam);
+  background: #ffffff;
+}
+
+.code-pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--surface-input);
+  border: 1px solid var(--kintsugi-seam);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  overflow-x: auto;
+  color: var(--text-primary);
+}
+
+.quiz-option-btn {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-input);
+  border: 1px solid var(--kintsugi-seam);
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.quiz-option-btn:hover:not(:disabled) { border-color: var(--kintsugi-seam-bright); }
+.quiz-option-btn.correct { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); font-weight: 600; }
+.quiz-option-btn.wrong { border-color: #ef4444; background: rgba(239, 68, 68, 0.16); }
+
+/* =========================================================
+   5. RAYCAST PERSISTENT FOOTER & COMMAND MODALS
    ========================================================= */
 .raycast-footer {
   height: 33px;
@@ -751,11 +913,10 @@ body:not(.is-empty) .start-stage { display: none; }
 }
 @media (max-width: 680px) { .footer-right { display: none; } }
 
-/* Modals */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.7);
+  background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(8px);
   display: none;
   align-items: center;
@@ -763,8 +924,7 @@ body:not(.is-empty) .start-stage { display: none; }
   padding: 16px;
   z-index: 250;
 }
-.modal-backdrop.open,
-.modal-backdrop[style*="flex"] {
+.modal-backdrop.open {
   display: flex !important;
 }
 
@@ -790,7 +950,6 @@ body:not(.is-empty) .start-stage { display: none; }
   margin: 0;
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--text-primary);
 }
 
 .modal-body {
@@ -851,145 +1010,4 @@ body:not(.is-empty) .start-stage { display: none; }
   font-size: 12.5px;
   color: var(--text-secondary);
   cursor: pointer;
-}
-/* =========================================================
-   5. RESPONSE CARD OUTLINES, TABLES, FOLLOW-UP CHIPS & SOURCE LINKS
-   ========================================================= */
-.feed-column {
-  width: 100%;
-  max-width: 780px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* Crisp Outlined Response & Prompt Containers */
-.feed-column > div,
-.feed-column > article,
-.turn-card,
-.msg-card,
-.message-card,
-.response-card,
-.ai-card {
-  padding: 16px 20px;
-  border-radius: 12px;
-  background: var(--surface-card);
-  border: 1px solid var(--kintsugi-seam);
-  border-top-color: var(--kintsugi-seam-bright);
-  box-shadow: var(--bevel-3d-stone);
-  line-height: 1.6;
-}
-
-.feed-column h1,
-.feed-column h2,
-.feed-column h3 {
-  margin: 0 0 10px;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
-}
-
-.feed-column details {
-  margin: 8px 0 12px;
-  padding: 7px 11px;
-  border-radius: 8px;
-  background: var(--surface-input);
-  border: 1px solid var(--kintsugi-seam);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.feed-column summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--kintsugi-seam-bright);
-}
-
-/* Side-by-Side Comparison Tables */
-.feed-column table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0;
-  border-radius: 9px;
-  overflow: hidden;
-  border: 1px solid var(--kintsugi-seam);
-  font-size: 12.5px;
-}
-.feed-column th {
-  padding: 9px 12px;
-  background: var(--surface-input);
-  border-bottom: 1px solid var(--kintsugi-seam);
-  text-align: left;
-  font-weight: 700;
-  color: var(--kintsugi-seam-bright);
-}
-.feed-column td {
-  padding: 9px 12px;
-  border-top: 1px solid rgba(217, 119, 6, 0.14);
-  vertical-align: top;
-  color: var(--text-secondary);
-}
-.feed-column td:first-child {
-  font-weight: 600;
-  color: var(--text-primary);
-  width: 115px;
-}
-
-/* Fixed Source Links (Replaces Broken Blue Overlapping Text) */
-.feed-column a {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 4px 6px 4px 0;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: var(--surface-input);
-  border: 1px solid var(--kintsugi-seam);
-  color: var(--kintsugi-seam-bright);
-  text-decoration: none;
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.3;
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-.feed-column a:hover {
-  background: var(--surface-card-hover);
-  border-color: var(--kintsugi-seam-bright);
-  text-decoration: none;
-}
-
-/* Follow-Up Chips & Action Toolbar Buttons (Read Aloud, Copy, Regenerate, Pin) */
-.feed-column button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 4px 6px 2px 0;
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: var(--surface-input);
-  border: 1px solid var(--kintsugi-seam);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-  transition: all 0.12s ease;
-}
-.feed-column button:hover {
-  background: var(--surface-card-hover);
-  border-color: var(--kintsugi-seam-bright);
-  color: var(--kintsugi-seam-bright);
-}
-
-/* Code Blocks Inside Responses */
-.feed-column pre,
-.feed-column code {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-.feed-column pre {
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--surface-input);
-  border: 1px solid var(--kintsugi-seam);
-  overflow-x: auto;
 }
