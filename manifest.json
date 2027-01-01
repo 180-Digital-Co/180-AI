@@ -1,21 +1,26 @@
 {
   "name": "180 AI — Project Helix",
   "short_name": "180 AI",
-  "description": "Local-first symbolic calculus, 2D curve plotting, and grounded search workspace by 180 Digital, Co.",
+  "description": "Hybrid symbolic math, multi-curve plotter, Wikidata comparison engine, live HTML/JS sandbox, and multi-provider BYOK AI assistant by 180 Digital, Co.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#07080b",
-  "theme_color": "#ff6363",
+  "orientation": "any",
+  "background_color": "#0c0d0f",
+  "theme_color": "#b45309",
+  "categories": ["productivity", "utilities", "education", "developer"],
   "icons": [
     {
-      "src": "icon.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
       "src": "icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
