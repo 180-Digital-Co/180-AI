@@ -3,36 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>180 AI — Project Helix</title>
+  <title>180 AI — Project Helix · 180 Digital, Co.</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0b0c0e" />
-  <link id="dynamicFaviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6363'/%3E%3Cpath d='M13 42a19 19 0 0 1 38 0' fill='none' stroke='%23ffffff' stroke-width='6.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#0c0d0f" />
+  <link id="dynamicFaviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b45309'/%3E%3Cpath d='M13 42a19 19 0 0 1 38 0' fill='none' stroke='%23fffbeb' stroke-width='6.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%23fffbeb'/%3E%3C/svg%3E" />
   <link id="dynamicFaviconPng" rel="icon" type="image/png" sizes="64x64" href="" />
   <link id="dynamicTouchIcon" rel="apple-touch-icon" sizes="180x180" href="" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://jsdelivr.net" defer></script>
 </head>
 <body class="theme-dark is-empty">
-  <!-- Subtle Raycast Atmospheric Backdrop -->
-  <div class="raycast-ambient-bg" aria-hidden="true">
-    <div class="ambient-glow-coral"></div>
-    <div class="ambient-glow-indigo"></div>
-  </div>
-
   <div id="customCursor" class="custom-cursor" aria-hidden="true"></div>
   <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
   <input type="file" id="hiddenFileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,image/*" hidden />
   <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
 
   <div class="raycast-app-frame">
-    <!-- Docked Raycast Sidebar (No Empty Side Gaps) -->
+    <!-- Docked Raycast Sidebar -->
     <aside class="raycast-sidebar" id="workspaceRail">
       <div class="sidebar-head">
         <a href="#top" id="brandHomeLink" class="brand-lockup">
           <span class="raycast-mark" aria-hidden="true">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fffbeb" stroke-width="2" stroke-linecap="round">
               <path d="M2.5 10.5a5.5 5.5 0 0 1 11 0" />
-              <circle cx="8" cy="10.5" r="1.4" fill="#ffffff" stroke="none" />
+              <circle cx="8" cy="10.5" r="1.4" fill="#fffbeb" stroke="none" />
             </svg>
           </span>
           <span>180 AI</span>
@@ -80,52 +73,88 @@
 
         <div class="command-input-wrap">
           <div id="attachmentBar" class="attachment-chip" hidden></div>
-          <textarea id="promptInput" rows="1" placeholder="Ask 180 AI, plot f(x), or type / for commands..." autofocus></textarea>
+          <textarea id="promptInput" rows="1" placeholder="Ask 180 AI, plot f(x), compare entities, or type / for all commands..." autofocus></textarea>
         </div>
 
         <div class="header-kpis">
-          <span id="locationClockPill" class="meta-clock">Queens, NY · 8:22 PM</span>
-          <button type="button" id="sendBtn" class="footer-run-btn" onclick="document.getElementById('composerForm').requestSubmit()">
+          <span id="locationClockPill" class="meta-clock">New York, NY · 4:55 PM</span>
+          <button type="submit" id="sendBtn" class="footer-run-btn">
             <span>Run</span>
             <kbd>↵</kbd>
           </button>
         </div>
 
-        <!-- Floating Slash Command Menu -->
+        <!-- Complete Floating Slash Command Menu -->
         <div id="slashMenu" class="slash-dropdown" hidden>
-          <button type="button" class="slash-row" data-insert="plot 3x^3 - 4x + 5">
-            <span class="row-left"><strong>/plot</strong><span class="row-hint">Graph 2D curve</span></span>
+          <button type="button" class="slash-row" data-insert="plot sin(x), cos(x), 0.2x^2">
+            <span class="row-left"><strong>/plot</strong><span class="row-hint">Multi-curve 2D function plotter</span></span>
             <kbd>↵</kbd>
           </button>
-          <button type="button" class="slash-row" data-insert="derivative of ">
-            <span class="row-left"><strong>/derivative</strong><span class="row-hint">Symbolic d/dx</span></span>
+          <button type="button" class="slash-row" data-insert="derivative of 3x^3 - 4x + 5">
+            <span class="row-left"><strong>/derivative</strong><span class="row-hint">Symbolic d/dx with step-by-step proof</span></span>
             <kbd>↵</kbd>
           </button>
           <button type="button" class="slash-row" data-insert="integrate x^2 from 0 to 3">
-            <span class="row-left"><strong>/integrate</strong><span class="row-hint">Definite integral</span></span>
+            <span class="row-left"><strong>/integrate</strong><span class="row-hint">Definite integral evaluator</span></span>
             <kbd>↵</kbd>
           </button>
-          <button type="button" class="slash-row" data-insert="stats 12, 18, 25, 31, 44">
-            <span class="row-left"><strong>/stats</strong><span class="row-hint">Mean &amp; median</span></span>
+          <button type="button" class="slash-row" data-insert="solve x^2 - 5x + 6 = 0">
+            <span class="row-left"><strong>/solve</strong><span class="row-hint">Quadratic &amp; linear equation solver</span></span>
             <kbd>↵</kbd>
           </button>
-          <button type="button" class="slash-row" data-insert="Compare ">
-            <span class="row-left"><strong>/compare</strong><span class="row-hint">Side-by-side table</span></span>
+          <button type="button" class="slash-row" data-insert="next in 2, 6, 12, 20, 30">
+            <span class="row-left"><strong>/sequence</strong><span class="row-hint">Arithmetic, geometric &amp; quadratic patterns</span></span>
             <kbd>↵</kbd>
           </button>
-          <button type="button" class="slash-row" data-insert="Write an interactive HTML/CSS counter button">
-            <span class="row-left"><strong>/code</strong><span class="row-hint">HTML/JS sandbox</span></span>
+          <button type="button" class="slash-row" data-insert="factors of 360">
+            <span class="row-left"><strong>/factors</strong><span class="row-hint">Prime factorization, GCD &amp; combinatorics</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="Compare Erling Haaland vs Kylian Mbappe">
+            <span class="row-left"><strong>/compare</strong><span class="row-hint">Verified Knowledge Graph &amp; PokéAPI tables</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="Write an interactive HTML/CSS counter app">
+            <span class="row-left"><strong>/code</strong><span class="row-hint">Live sandboxed HTML/JS preview</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="/quiz Marvel">
+            <span class="row-left"><strong>/quiz</strong><span class="row-hint">Dynamic self-grading quiz on any topic</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="/book Project Hail Mary">
+            <span class="row-left"><strong>/book</strong><span class="row-hint">OpenLibrary book &amp; author lookup</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="/paper quantum computing">
+            <span class="row-left"><strong>/paper</strong><span class="row-hint">arXiv scientific research papers</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="/summarize ">
+            <span class="row-left"><strong>/summarize</strong><span class="row-hint">Condense text into executive bullets</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="/eli5 ">
+            <span class="row-left"><strong>/eli5</strong><span class="row-hint">Plain-English concept breakdown</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="/procon ">
+            <span class="row-left"><strong>/procon</strong><span class="row-hint">Structured pros &amp; cons decision matrix</span></span>
+            <kbd>↵</kbd>
+          </button>
+          <button type="button" class="slash-row" data-insert="150 USD to JPY">
+            <span class="row-left"><strong>/convert</strong><span class="row-hint">Live ECB currency &amp; unit conversion</span></span>
             <kbd>↵</kbd>
           </button>
         </div>
       </form>
 
-      <!-- Workspace Body: Restored 1.04 Favorites Tiles in Raycast Style -->
+      <!-- Workspace Body -->
       <div class="window-body" id="feedScroll">
         <div class="start-stage" id="emptyCanvas">
           <div class="start-center">
             <div class="start-meta">
-              <span id="greetingText">Good evening</span>
+              <span id="greetingText">Good afternoon</span>
               <span>·</span>
               <span>Project Helix</span>
             </div>
@@ -138,34 +167,34 @@
             </div>
 
             <div class="favorites-grid" id="favoritesRow">
-              <button type="button" class="workflow-row fav-tile" data-q="plot 3x^3 - 4x + 5" title="plot 3x^3 - 4x + 5">
+              <button type="button" class="workflow-row fav-tile" data-q="plot sin(x), cos(x), 0.2x^2" title="Multi-curve function plotter">
                 <span class="fav-box coral-box">ƒ(x)</span>
                 <span class="fav-label">Plot</span>
               </button>
 
-              <button type="button" class="workflow-row fav-tile" data-q="derivative of 3x^3 - 4x + 5" title="derivative of 3x^3 - 4x + 5">
+              <button type="button" class="workflow-row fav-tile" data-q="derivative of 3x^3 - 4x + 5" title="Symbolic calculus with step-by-step proofs">
                 <span class="fav-box">ƒ′</span>
                 <span class="fav-label">Calculus</span>
               </button>
 
-              <button type="button" class="workflow-row fav-tile" data-q="5!" title="5!">
-                <span class="fav-box">5!</span>
-                <span class="fav-label">Factorial</span>
-              </button>
-
-              <button type="button" class="workflow-row fav-tile" data-q="Compare MacBook Air vs ThinkPad X1 Carbon" title="Compare MacBook Air vs ThinkPad X1 Carbon">
+              <button type="button" class="workflow-row fav-tile" data-q="Compare Erling Haaland vs Kylian Mbappe" title="Verified side-by-side comparison table">
                 <span class="fav-box">VS</span>
                 <span class="fav-label">Compare</span>
               </button>
 
-              <button type="button" class="workflow-row fav-tile" data-q="Write an interactive HTML/CSS counter button" title="Write an interactive HTML/CSS counter button">
+              <button type="button" class="workflow-row fav-tile" data-q="Write an interactive HTML/CSS counter app" title="Live sandboxed HTML/CSS/JS preview">
                 <span class="fav-box">&lt;/&gt;</span>
                 <span class="fav-label">Sandbox</span>
               </button>
 
-              <button type="button" class="workflow-row fav-tile" id="workflowAttachTrigger" title="Open CSV, TXT, MD, JS, PY">
+              <button type="button" class="workflow-row fav-tile" data-q="/quiz Marvel" title="Dynamic self-grading quiz on any topic">
+                <span class="fav-box">?</span>
+                <span class="fav-label">Quiz</span>
+              </button>
+
+              <button type="button" class="workflow-row fav-tile" id="workflowAttachTrigger" title="Analyze CSV datasets, JSON, Code, or Images">
                 <span class="fav-box">CSV</span>
-                <span class="fav-label">Open File</span>
+                <span class="fav-label">Analyze File</span>
               </button>
 
               <div id="customFavoritesSlot" style="display:contents;"></div>
@@ -174,6 +203,12 @@
         </div>
 
         <div class="feed-column" id="messagesColumn"></div>
+
+        <!-- Flagship 180 Product Corner Pill -->
+        <a href="https://180-digital-co.github.io/180-Beta/" target="_blank" rel="noopener" class="flagship-corner-pill" title="Open the 180 Unified Suite">
+          <span>Check out our other flagship product: <strong>180!</strong></span>
+          <span>↗</span>
+        </a>
       </div>
 
       <!-- Raycast Persistent Bottom Footer -->
@@ -182,7 +217,7 @@
           <span class="raycast-dot"></span>
           <span id="activeThreadTitle" class="footer-thread">New thread</span>
           <span class="footer-sep">·</span>
-          <span id="engineStatusPill" class="footer-engine">Local</span>
+          <span id="engineStatusPill" class="footer-engine">Hybrid Local</span>
 
           <label class="pill-switch">
             <input type="checkbox" id="webSearchCheck" checked />
@@ -217,8 +252,8 @@
         <div class="field">
           <span class="label">Appearance</span>
           <div class="seg-group" id="themeSelector">
-            <button type="button" data-theme="theme-dark" class="active">Raycast Dark</button>
-            <button type="button" data-theme="theme-light">Frosted Light</button>
+            <button type="button" data-theme="theme-dark" class="active">Kintsugi Dark</button>
+            <button type="button" data-theme="theme-light">Porcelain Light</button>
           </div>
         </div>
 
@@ -237,21 +272,21 @@
         </label>
 
         <label class="switch-line">
-          <span>Suggested follow-up chips</span>
+          <span>Context-aware follow-up chips</span>
           <input type="checkbox" id="betaChipsCheck" checked />
         </label>
 
         <div class="field">
           <label class="label" for="toneInput">Custom Instructions</label>
-          <input type="text" id="toneInput" class="input" placeholder="e.g. Keep answers concise" />
+          <input type="text" id="toneInput" class="input" placeholder="e.g. Keep answers concise, bullet points" />
         </div>
 
         <div class="field">
           <div style="display:flex;justify-content:space-between;">
-            <label class="label" for="byokInput">API Key (sessionStorage only)</label>
+            <label class="label" for="byokInput">API Key (OpenAI / Gemini / Groq)</label>
             <button type="button" id="clearKeyBtn" class="text-action">Clear</button>
           </div>
-          <input type="password" id="byokInput" class="input" placeholder="sk-..." />
+          <input type="password" id="byokInput" class="input" placeholder="sk-... / AIza... / gsk_..." />
         </div>
       </div>
     </div>
@@ -267,15 +302,15 @@
       <form id="shortcutForm" class="modal-body">
         <div class="field">
           <label class="label" for="shortcutBadgeInput">Tile Symbol (1–3 chars)</label>
-          <input type="text" id="shortcutBadgeInput" class="input" maxlength="3" placeholder="e.g. Σ, AI" required />
+          <input type="text" id="shortcutBadgeInput" class="input" maxlength="3" placeholder="e.g. Σ, PK" required />
         </div>
         <div class="field">
           <label class="label" for="shortcutNameInput">Short Label</label>
-          <input type="text" id="shortcutNameInput" class="input" maxlength="12" placeholder="e.g. Sine" required />
+          <input type="text" id="shortcutNameInput" class="input" maxlength="12" placeholder="e.g. PokéStats" required />
         </div>
         <div class="field">
           <label class="label" for="shortcutPromptInput">Prompt</label>
-          <input type="text" id="shortcutPromptInput" class="input" placeholder="e.g. plot sin(x) * x" required />
+          <input type="text" id="shortcutPromptInput" class="input" placeholder="e.g. Flareon vs Ninetales" required />
         </div>
         <button type="submit" class="btn-coral" style="width:100%;">Save Tile</button>
       </form>
@@ -303,8 +338,8 @@
         <button type="button" id="closeJumpBtn" class="kbd-btn"><kbd>ESC</kbd></button>
       </div>
       <div class="modal-body">
-        <input type="text" id="jumpInput" class="input" placeholder="Filter threads or shortcuts..." />
-        <div id="jumpResults" class="nav-list" style="max-height:220px;overflow-y:auto;"></div>
+        <input type="text" id="jumpInput" class="input" placeholder="Filter threads, commands, or shortcuts..." />
+        <div id="jumpResults" class="nav-list" style="max-height:240px;overflow-y:auto;"></div>
       </div>
     </div>
   </div>
