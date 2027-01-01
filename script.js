@@ -1961,18 +1961,18 @@ function closeMobileSidebar() {
 
 var HELIX_CODENAMES = new Array(
   {
-    name: "Project Helix (Current Release)",
-    date: "January 2027 · Final GitHub Release",
+    name: "Project Helix (Current)",
+    date: "January 2027 · Happy New Year!",
     desc: "Kintsugi molten-gold stone & porcelain UI, Strict Relevance Gate (zero random pages), Shuffled Dynamic Quizzes, CAS Calculus Proofs, Sequence & Prime Solvers, Multi-Curve Plotter, Developer Inspector (JSON/JWT/Base64/Regex/HEX), OpenLibrary Books, arXiv Papers, and Live HTML/JS Sandbox."
   },
   {
-    name: "Project Hailmary",
+    name: "Project Hailmary (Shipped)",
     date: "December 2026 · 180 Suite Unified Hub",
     desc: "16 integrated zero-tracking apps, 30-title Metacritic-grade 180 Critics with 3D Zelda Dev's Picks, and encrypted .180 workspace backups."
   },
   {
-    name: "Project Odyssey",
-    date: "March 1, 2027 · Birthday Flagship",
+    name: "Project Odyssey (Upcoming)",
+    date: "March 1, 2027 · Happy Birthday Sean!",
     desc: "Native WebGPU neural model weights cached in IndexedDB and split-pane multi-agent research canvases."
   }
 );
