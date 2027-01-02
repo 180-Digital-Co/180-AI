@@ -1,26 +1,22 @@
 {
-  "name": "180 AI — Project Helix",
+  "name": "180 AI — 27.1.2",
   "short_name": "180 AI",
-  "description": "Hybrid symbolic math, multi-curve plotter, Wikidata comparison engine, live HTML/JS sandbox, and multi-provider BYOK AI assistant by 180 Digital, Co.",
+  "version": "27.1.2",
+  "description": "180 AI (Release 27.1.2) powered by Blue Engine — 180 Digital, Co.",
   "start_url": "./index.html",
-  "scope": "./",
   "display": "standalone",
-  "orientation": "any",
   "background_color": "#0c0d0f",
-  "theme_color": "#b45309",
-  "categories": ["productivity", "utilities", "education", "developer"],
+  "theme_color": "#0c0d0f",
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     },
     {
       "src": "icon.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     }
   ]
 }
