@@ -3,374 +3,194 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>180 AI — Project Helix · 180 Digital, Co.</title>
+  <title>180 AI — 27.1.2</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0c0d0f" />
-  <link id="dynamicFaviconSvg" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b45309'/%3E%3Cpath d='M13 42a19 19 0 0 1 38 0' fill='none' stroke='%23fffbeb' stroke-width='6.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%23fffbeb'/%3E%3C/svg%3E" />
-  <link id="dynamicFaviconPng" rel="icon" type="image/png" sizes="64x64" href="" />
-  <link id="dynamicTouchIcon" rel="apple-touch-icon" sizes="180x180" href="" />
+  <link id="faviconPng" rel="icon" type="image/png" sizes="64x64" href="" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="theme-dark is-empty">
-  <div id="customCursor" class="custom-cursor" aria-hidden="true"></div>
   <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
-  <input type="file" id="hiddenFileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,image/*" hidden />
-  <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+  <input type="file" id="importFileInput" accept=".180,.json,application/json" hidden />
+  <input type="file" id="analyzeFileInput" accept=".csv,.json,.txt,.md,.js,.html,.css" hidden />
 
-  <div class="raycast-app-frame">
-    <!-- Docked Raycast Sidebar -->
-    <aside class="raycast-sidebar" id="workspaceRail">
+  <div class="app-frame">
+    <!-- Left Rail (Threads & Pinned Only) -->
+    <aside class="app-sidebar" id="appSidebar">
       <div class="sidebar-head">
-        <a href="#top" id="brandHomeLink" class="brand-lockup">
-          <span class="raycast-mark" aria-hidden="true">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#fffbeb" stroke-width="2" stroke-linecap="round">
-              <path d="M2.5 10.5a5.5 5.5 0 0 1 11 0" />
-              <circle cx="8" cy="10.5" r="1.4" fill="#fffbeb" stroke="none" />
-            </svg>
-          </span>
+        <a href="#new" id="brandHomeLink" class="brand-lockup">
+          <span class="brand-emblem">180</span>
           <span>180 AI</span>
         </a>
-        <span class="helix-pill">Helix</span>
+        <span class="version-pill">27.1.2</span>
       </div>
 
       <div class="sidebar-tools">
-        <button type="button" id="newThreadBtn" class="btn-coral" style="flex:1;">+ New Thread</button>
-        <button type="button" id="quickJumpBtn" class="kbd-btn" title="Quick Jump (⌘K)"><kbd>⌘K</kbd></button>
+        <button type="button" id="newChatBtn" class="btn-gold" style="flex:1;">+ New Thread</button>
+        <button type="button" id="openCmdBtn" class="kbd-btn" title="Quick Commands"><kbd>⌘K</kbd></button>
       </div>
 
       <div class="sidebar-scroll">
         <div class="nav-group">
           <div class="nav-label">
             <span>Threads</span>
-            <button type="button" id="clearAllThreadsBtn" class="text-action">Clear</button>
+            <button type="button" id="clearAllThreadsBtn" style="font-size:10px;color:var(--text-muted);">Clear</button>
           </div>
-          <div id="threadsList" class="nav-list"></div>
+          <div id="threadsList" class="sidebar-empty">No saved threads</div>
         </div>
 
         <div class="nav-group">
           <div class="nav-label"><span>Pinned</span></div>
-          <div id="pinnedList" class="nav-list">
-            <div class="muted-note">No pinned items</div>
-          </div>
+          <div id="pinnedList" class="sidebar-empty">No pinned items</div>
         </div>
       </div>
 
       <div class="sidebar-foot">
-        <button type="button" id="releasesBtn" class="foot-btn">Project Codenames</button>
-        <button type="button" id="settingsBtn" class="foot-btn">Preferences</button>
-        <button type="button" id="profileBtn" class="foot-btn">
-          <span class="status-dot" id="storageDot"></span>
-          <span id="profileLabel">Local Session</span>
+        <button type="button" id="themeBtn" class="foot-btn">Switch Theme</button>
+        <button type="button" id="byokBtn" class="foot-btn">Preferences &amp; API Key</button>
+        <button type="button" id="localSessionBtn" class="foot-btn">
+          <span class="status-dot"></span>
+          <span>Local Session</span>
         </button>
       </div>
     </aside>
 
-    <!-- Full-Height Raycast Command Workspace -->
-    <main class="raycast-main">
-      <!-- Top Command Bar -->
-      <form class="command-header" id="composerForm">
-        <button type="button" id="mobileMenuBtn" class="icon-square mobile-only" title="Threads">☰</button>
-
-        <div class="command-input-wrap">
-          <div id="attachmentBar" class="attachment-chip" hidden></div>
-          <textarea id="promptInput" rows="1" placeholder="Ask 180 AI, plot f(x), compare entities, or type / for all commands..." autofocus></textarea>
+    <!-- Main Stage -->
+    <main class="app-main">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <button type="button" id="mobileMenuBtn" class="icon-square mobile-only">☰</button>
+          <span id="threadTitleBar" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">180 AI</span>
         </div>
-
-        <div class="header-kpis">
-          <span id="locationClockPill" class="meta-clock">New York, NY · 4:55 PM</span>
-          <button type="submit" id="sendBtn" class="footer-run-btn">
-            <span>Run</span>
-            <kbd>↵</kbd>
-          </button>
+        <div class="topbar-meta">
+          <span id="activeModePill" style="color:var(--kintsugi-seam-bright);font-weight:600;">Medium</span>
+          <span>·</span>
+          <span id="clockPill">Bayside, NY</span>
+          <a href="https://github.io" target="_blank" rel="noopener" class="promo-pill">
+            <span>Check out our other flagship product: <strong>180!</strong> ↗</span>
+          </a>
         </div>
+      </header>
 
-        <!-- Complete Floating Slash Command Menu -->
-        <div id="slashMenu" class="slash-dropdown" hidden>
-          <button type="button" class="slash-row" data-insert="plot sin(x), cos(x), 0.2x^2">
-            <span class="row-left"><strong>/plot</strong><span class="row-hint">Multi-curve 2D function plotter</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="derivative of 3x^3 - 4x + 5">
-            <span class="row-left"><strong>/derivative</strong><span class="row-hint">Symbolic d/dx with step-by-step proof</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="integrate x^2 from 0 to 3">
-            <span class="row-left"><strong>/integrate</strong><span class="row-hint">Definite integral evaluator</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="solve x^2 - 5x + 6 = 0">
-            <span class="row-left"><strong>/solve</strong><span class="row-hint">Quadratic &amp; linear equation solver</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="next in 2, 6, 12, 20, 30">
-            <span class="row-left"><strong>/sequence</strong><span class="row-hint">Arithmetic, geometric &amp; quadratic patterns</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="factors of 360">
-            <span class="row-left"><strong>/factors</strong><span class="row-hint">Prime factorization, GCD &amp; combinatorics</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="Compare Erling Haaland vs Kylian Mbappe">
-            <span class="row-left"><strong>/compare</strong><span class="row-hint">Verified Knowledge Graph &amp; PokéAPI tables</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="Write an interactive HTML/CSS counter app">
-            <span class="row-left"><strong>/code</strong><span class="row-hint">Live sandboxed HTML/JS preview</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="/quiz Marvel">
-            <span class="row-left"><strong>/quiz</strong><span class="row-hint">Dynamic self-grading quiz on any topic</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="/book Project Hail Mary">
-            <span class="row-left"><strong>/book</strong><span class="row-hint">OpenLibrary book &amp; author lookup</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="/paper quantum computing">
-            <span class="row-left"><strong>/paper</strong><span class="row-hint">arXiv scientific research papers</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="/summarize ">
-            <span class="row-left"><strong>/summarize</strong><span class="row-hint">Condense text into executive bullets</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="/eli5 ">
-            <span class="row-left"><strong>/eli5</strong><span class="row-hint">Plain-English concept breakdown</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="/procon ">
-            <span class="row-left"><strong>/procon</strong><span class="row-hint">Structured pros &amp; cons decision matrix</span></span>
-            <kbd>↵</kbd>
-          </button>
-          <button type="button" class="slash-row" data-insert="150 USD to JPY">
-            <span class="row-left"><strong>/convert</strong><span class="row-hint">Live ECB currency &amp; unit conversion</span></span>
-            <kbd>↵</kbd>
-          </button>
-        </div>
-      </form>
+      <div class="feed-scroll" id="feedScroll">
+        <!-- Empty State Hero -->
+        <div class="empty-hero">
+          <div class="hero-eyebrow" id="heroGreeting">Good morning · 27.1.2</div>
+          <h1 class="hero-emblem">180 AI</h1>
 
-      <!-- Workspace Body -->
-      <div class="window-body" id="feedScroll">
-        <div class="start-stage" id="emptyCanvas">
-          <div class="start-center">
-            <div class="start-meta">
-              <span id="greetingText">Good afternoon</span>
-              <span>·</span>
-              <span>Project Helix</span>
-            </div>
-
-            <h1 class="start-title">180 AI</h1>
-
-            <div class="favorites-head">
+          <div class="favorites-section">
+            <div class="favorites-header">
               <span>Favorites</span>
-              <button type="button" id="addShortcutBtn" class="text-action">+ Add</button>
+              <button type="button" id="addFavBtn" style="color:var(--kintsugi-seam-bright);font-size:10.5px;font-weight:600;">+ Add</button>
             </div>
-
-            <div class="favorites-grid" id="favoritesRow">
-              <button type="button" class="workflow-row fav-tile" data-q="plot sin(x), cos(x), 0.2x^2" title="Multi-curve function plotter">
-                <span class="fav-box coral-box">ƒ(x)</span>
+            <div class="favorites-grid" id="favoritesGrid">
+              <button type="button" class="fav-tile" data-quick-prompt="plot sin(x), cos(x), 0.2x^2">
+                <span class="fav-badge">ƒ(x)</span>
                 <span class="fav-label">Plot</span>
               </button>
-
-              <button type="button" class="workflow-row fav-tile" data-q="derivative of 3x^3 - 4x + 5" title="Symbolic calculus with step-by-step proofs">
-                <span class="fav-box">ƒ′</span>
+              <button type="button" class="fav-tile" data-effort-prompt="high" data-quick-prompt="derivative of 3x^3 - 4x + 5">
+                <span class="fav-badge">f'</span>
                 <span class="fav-label">Calculus</span>
               </button>
-
-              <button type="button" class="workflow-row fav-tile" data-q="Compare Erling Haaland vs Kylian Mbappe" title="Verified side-by-side comparison table">
-                <span class="fav-box">VS</span>
+              <button type="button" class="fav-tile" data-effort-prompt="max" data-quick-prompt="Erling Haaland vs Kylian Mbappe">
+                <span class="fav-badge">VS</span>
                 <span class="fav-label">Compare</span>
               </button>
-
-              <button type="button" class="workflow-row fav-tile" data-q="Write an interactive HTML/CSS counter app" title="Live sandboxed HTML/CSS/JS preview">
-                <span class="fav-box">&lt;/&gt;</span>
+              <button type="button" class="fav-tile" data-ultracode-prompt="Build a playable Neon Space Defender canvas game with score, lives, particles, and sound">
+                <span class="fav-badge">&lt;/&gt;</span>
                 <span class="fav-label">Sandbox</span>
               </button>
-
-              <button type="button" class="workflow-row fav-tile" data-q="/quiz Marvel" title="Dynamic self-grading quiz on any topic">
-                <span class="fav-box">?</span>
+              <button type="button" class="fav-tile" data-quick-prompt="/quiz Marvel">
+                <span class="fav-badge">?</span>
                 <span class="fav-label">Quiz</span>
               </button>
-
-              <button type="button" class="workflow-row fav-tile" id="workflowAttachTrigger" title="Analyze CSV datasets, JSON, Code, or Images">
-                <span class="fav-box">CSV</span>
+              <button type="button" class="fav-tile" id="analyzeFileTileBtn">
+                <span class="fav-badge">CSV</span>
                 <span class="fav-label">Analyze File</span>
               </button>
-
-              <div id="customFavoritesSlot" style="display:contents;"></div>
             </div>
           </div>
         </div>
 
-        <div class="feed-column" id="messagesColumn"></div>
-
-        <!-- Flagship 180 Product Corner Pill -->
-        <a href="https://180-digital-co.github.io/180-Beta/" target="_blank" rel="noopener" class="flagship-corner-pill" title="Open the 180 Unified Suite">
-          <span>Check out our other flagship product: <strong>180!</strong></span>
-          <span>↗</span>
-        </a>
+        <!-- Messages -->
+        <div class="messages-col" id="messagesCol"></div>
       </div>
 
-      <!-- Raycast Persistent Bottom Footer -->
-      <footer class="raycast-footer">
+      <!-- Bottom Prompt Bar with Effort Selector + UltraCode Toggle -->
+      <div class="composer-area">
+        <form class="composer-box" id="composerForm">
+          <textarea id="promptInput" rows="1" placeholder="Ask 180 AI, plot f(x), compare entities, or toggle UltraCode..."></textarea>
+
+          <div class="composer-bar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="effort-bar" role="group" aria-label="Effort">
+                <button type="button" class="effort-btn" data-effort="low">Low</button>
+                <button type="button" class="effort-btn active" data-effort="medium">Medium</button>
+                <button type="button" class="effort-btn" data-effort="high">High</button>
+                <button type="button" class="effort-btn" data-effort="max">Max</button>
+              </div>
+
+              <button type="button" id="ultraCodeToggleBtn" class="ultracode-toggle" aria-pressed="false">
+                <span>UltraCode</span>
+              </button>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:11px;color:var(--text-muted);"><kbd>Enter</kbd></span>
+              <button type="submit" class="btn-gold">Run</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <footer class="app-footer">
         <div class="footer-left">
-          <span class="raycast-dot"></span>
-          <span id="activeThreadTitle" class="footer-thread">New thread</span>
-          <span class="footer-sep">·</span>
-          <span id="engineStatusPill" class="footer-engine">Hybrid Local</span>
-
-          <label class="pill-switch">
-            <input type="checkbox" id="webSearchCheck" checked />
-            <span class="pill-switch-ui">Search</span>
-          </label>
-
-          <label class="pill-switch">
-            <input type="checkbox" id="webGpuCheck" />
-            <span class="pill-switch-ui">WebGPU</span>
-          </label>
+          <span class="status-dot"></span>
+          <span>27.1.2 · Blue Engine</span>
         </div>
-
         <div class="footer-right">
-          <button type="button" id="attachBtn" class="footer-action">Attach</button>
-          <button type="button" id="voiceBtn" class="footer-action"><span id="voiceBtnLabel">Voice</span></button>
-          <button type="button" id="importJsonBtn" class="footer-action">Import</button>
-          <button type="button" id="exportJsonBtn" class="footer-action">Backup</button>
-          <button type="button" id="exportThreadBtn" class="footer-action">Export .md</button>
+          <button type="button" id="attachFooterBtn" class="footer-link">Attach</button>
+          <button type="button" id="importBtn" class="footer-link">Import</button>
+          <button type="button" id="exportBtn" class="footer-link">Backup</button>
+          <button type="button" id="exportMdBtn" class="footer-link">Export .md</button>
         </div>
       </footer>
     </main>
   </div>
 
-  <!-- Preferences Modal -->
-  <div class="modal-backdrop" id="settingsModal">
+  <!-- BYOK & Preferences Modal -->
+  <div class="modal-backdrop" id="byokModal">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Preferences</h2>
-        <button type="button" id="closeSettingsBtn" class="kbd-btn"><kbd>ESC</kbd></button>
+        <h2>Preferences &amp; API Key</h2>
+        <button type="button" id="closeByokBtn" class="kbd-btn"><kbd>ESC</kbd></button>
       </div>
       <div class="modal-body">
-        <div class="field">
-          <span class="label">Appearance</span>
-          <div class="seg-group" id="themeSelector">
-            <button type="button" data-theme="theme-dark" class="active">Kintsugi Dark</button>
-            <button type="button" data-theme="theme-light">Porcelain Light</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <span class="label">Pointer</span>
-          <div class="seg-group" id="cursorSelector">
-            <button type="button" data-cursor="default" class="active">Default</button>
-            <button type="button" data-cursor="dot">Dot</button>
-            <button type="button" data-cursor="ring">Ring</button>
-          </div>
-        </div>
-
-        <label class="switch-line">
-          <span>Multi-step query decomposition</span>
-          <input type="checkbox" id="betaMultiStepCheck" checked />
-        </label>
-
-        <label class="switch-line">
-          <span>Context-aware follow-up chips</span>
-          <input type="checkbox" id="betaChipsCheck" checked />
-        </label>
-
-        <div class="field">
-          <label class="label" for="toneInput">Custom Instructions</label>
-          <input type="text" id="toneInput" class="input" placeholder="e.g. Keep answers concise, bullet points" />
-        </div>
-
-        <div class="field">
-          <div style="display:flex;justify-content:space-between;">
-            <label class="label" for="byokInput">API Key (OpenAI / Gemini / Groq)</label>
-            <button type="button" id="clearKeyBtn" class="text-action">Clear</button>
-          </div>
-          <input type="password" id="byokInput" class="input" placeholder="sk-... / AIza... / gsk_..." />
-        </div>
+        <p style="margin:0;font-size:12px;color:var(--text-secondary);">Kept only in your current browser tab. Works with OpenAI (<code>sk-</code>), Gemini (<code>AIza</code>), and Groq (<code>gsk_</code>).</p>
+        <input type="password" id="byokInput" class="input" placeholder="sk-... / AIza... / gsk_..." />
+        <button type="button" id="saveByokBtn" class="btn-gold" style="width:100%;">Save</button>
       </div>
     </div>
   </div>
 
-  <!-- New Shortcut Modal -->
-  <div class="modal-backdrop" id="shortcutModal">
-    <div class="modal-card" style="max-width:360px;">
-      <div class="modal-head">
-        <h2>New Favorite Tile</h2>
-        <button type="button" id="closeShortcutBtn" class="kbd-btn"><kbd>ESC</kbd></button>
-      </div>
-      <form id="shortcutForm" class="modal-body">
-        <div class="field">
-          <label class="label" for="shortcutBadgeInput">Tile Symbol (1–3 chars)</label>
-          <input type="text" id="shortcutBadgeInput" class="input" maxlength="3" placeholder="e.g. Σ, PK" required />
-        </div>
-        <div class="field">
-          <label class="label" for="shortcutNameInput">Short Label</label>
-          <input type="text" id="shortcutNameInput" class="input" maxlength="12" placeholder="e.g. PokéStats" required />
-        </div>
-        <div class="field">
-          <label class="label" for="shortcutPromptInput">Prompt</label>
-          <input type="text" id="shortcutPromptInput" class="input" placeholder="e.g. Flareon vs Ninetales" required />
-        </div>
-        <button type="submit" class="btn-coral" style="width:100%;">Save Tile</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Codenames Modal -->
-  <div class="modal-backdrop" id="releasesModal">
-    <div class="modal-card" style="max-width:440px;">
-      <div class="modal-head">
-        <h2>Project Codenames</h2>
-        <button type="button" id="closeReleasesBtn" class="kbd-btn"><kbd>ESC</kbd></button>
-      </div>
-      <div class="modal-body">
-        <div id="releasesList" style="display:flex;flex-direction:column;gap:8px;"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Quick Jump Modal -->
-  <div class="modal-backdrop" id="jumpModal">
+  <!-- Quick Command Modal (⌘K) -->
+  <div class="modal-backdrop" id="cmdModal">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Quick Jump</h2>
-        <button type="button" id="closeJumpBtn" class="kbd-btn"><kbd>ESC</kbd></button>
+        <h2>Quick Commands · 27.1.2</h2>
+        <button type="button" id="closeCmdBtn" class="kbd-btn"><kbd>ESC</kbd></button>
       </div>
       <div class="modal-body">
-        <input type="text" id="jumpInput" class="input" placeholder="Filter threads, commands, or shortcuts..." />
-        <div id="jumpResults" class="nav-list" style="max-height:240px;overflow-y:auto;"></div>
+        <button type="button" class="chip-btn" data-quick-prompt="plot sin(x), cos(x), 0.2x^2">Plot sin(x), cos(x), 0.2x^2</button>
+        <button type="button" class="chip-btn" data-effort-prompt="max" data-quick-prompt="Erling Haaland vs Kylian Mbappe">Compare: Erling Haaland vs Kylian Mbappé (Max)</button>
+        <button type="button" class="chip-btn" data-effort-prompt="high" data-quick-prompt="solve 2x + y = 10, x - y = 2">Solve 2×2 System: 2x + y = 10, x − y = 2</button>
+        <button type="button" class="chip-btn" data-ultracode-prompt="Build a playable Neon Space Defender canvas game with score, lives, particles, and sound">UltraCode: Neon Space Defender Arcade</button>
+        <button type="button" class="chip-btn" data-ultracode-prompt="Build an interactive 3D Terrain & Particle Wave Visualizer on HTML5 Canvas">UltraCode: 3D Terrain &amp; Particle Wave</button>
       </div>
     </div>
   </div>
 
-  <!-- Local Storage Modal -->
-  <div class="modal-backdrop" id="profileModal">
-    <div class="modal-card" style="max-width:340px;">
-      <div class="modal-head">
-        <h2>Local Session</h2>
-        <button type="button" id="closeProfileBtn" class="kbd-btn"><kbd>ESC</kbd></button>
-      </div>
-      <form id="profileForm" class="modal-body">
-        <p class="muted-note" style="padding:0;">Save threads and tiles in browser localStorage.</p>
-        <div class="field">
-          <label class="label" for="profileNameInput">Name</label>
-          <input type="text" id="profileNameInput" class="input" placeholder="Your name" required />
-        </div>
-        <button type="submit" class="btn-coral" style="width:100%;">Save Session</button>
-      </form>
-      <div id="profileActiveView" class="modal-body" style="display:none;">
-        <p class="muted-note" style="padding:0;">Active session: <strong id="activeProfileName">User</strong>.</p>
-        <button type="button" id="resetStorageBtn" class="kbd-btn" style="width:100%;height:30px;">Reset Local Storage</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(function() {});
-    }
-  </script>
   <script src="script.js"></script>
 </body>
 </html>
